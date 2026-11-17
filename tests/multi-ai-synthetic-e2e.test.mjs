@@ -100,7 +100,7 @@ test('Settings mengelola credential dan budget persisten melalui IPC terisolasi'
   harness.control.expectedCredentials.openai = SYNTHETIC_OPENAI_REPLACEMENT;
   await harness.credentialClient.remove('gemini');
   status = await harness.credentialClient.getStatus();
-  assert.deepEqual(status.providers, { openai: 'configured', gemini: 'missing' });
+  assert.deepEqual(status.providers, { openai: 'configured', gemini: 'missing', nvidia: 'missing' });
   await harness.credentialClient.configure(
     'gemini',
     CREDENTIAL_CONFIGURATION_MODES.CREATE,
@@ -110,7 +110,7 @@ test('Settings mengelola credential dan budget persisten melalui IPC terisolasi'
   await harness.restartPersistentBackends();
   status = await harness.credentialClient.getStatus();
   const budgetStatus = await harness.budgetClient.getStatus();
-  assert.deepEqual(status.providers, { openai: 'configured', gemini: 'configured' });
+  assert.deepEqual(status.providers, { openai: 'configured', gemini: 'configured', nvidia: 'missing' });
   assert.equal(budgetStatus.configured, true);
   assert.equal(budgetStatus.accountingBasis, 'conservative_estimate');
   assert.equal(budgetStatus.billingGuarantee, false);

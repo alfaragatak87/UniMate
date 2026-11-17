@@ -1,5 +1,6 @@
 import {
   AI_ACCESS_MODES,
+  AI_ACTIVE_PROVIDERS,
   AI_CAPABILITIES,
   AI_DOCUMENT_MIME_TYPES,
   AI_PROVIDERS,
@@ -77,6 +78,52 @@ const GEMINI_31_FLASH_LITE = Object.freeze({
   pricingSource: 'https://ai.google.dev/gemini-api/docs/pricing',
 });
 
+/*
+ * NVIDIA NIM (API kompatibel OpenAI di integrate.api.nvidia.com/v1).
+ * modelId katalog tetap; nama model yang dikirim ke API diatur pengguna di Settings
+ * (bawaan NVIDIA_DEFAULT_REMOTE_MODEL). Hanya teks: tidak dipakai untuk pemindaian dokumen.
+ * Kuota 40 permintaan/menit berasal dari keterangan pengguna, bukan dari API.
+ */
+export const NVIDIA_CHAT_MODEL_ID = 'nvidia-nim-chat';
+export const NVIDIA_DEFAULT_REMOTE_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+
+const NVIDIA_NIM_CHAT = Object.freeze({
+  provider: AI_PROVIDERS.NVIDIA,
+  modelId: NVIDIA_CHAT_MODEL_ID,
+  label: 'NVIDIA NIM',
+  lifecycle: 'stable',
+  availability: AI_MODEL_AVAILABILITY.AVAILABLE,
+  selectable: true,
+  accessMode: AI_ACCESS_MODES.FREE_ONLY,
+  capabilities: Object.freeze([AI_CAPABILITIES.CHAT, AI_CAPABILITIES.ANALYTICS]),
+  documentMimeTypes: Object.freeze([]),
+  contextWindowTokens: 131_072,
+  longContextThresholdTokens: null,
+  quota: Object.freeze({
+    requestsPerMinute: 40,
+    inputTokensPerMinute: 1_000_000,
+    requestsPerDay: 57_600,
+    verifiedAt: '2026-11-16',
+    source: 'user_reported',
+    realtime: false,
+  }),
+  pricingMicrousdPerMillionTokens: Object.freeze({
+    input: 0,
+    output: 0,
+    longInput: 0,
+    longOutput: 0,
+  }),
+  documentationSource: 'https://docs.api.nvidia.com/nim/reference/llm-apis',
+  pricingSource: null,
+});
+
+// "namespace/nama" seperti pada katalog NVIDIA; tanpa skema URL, spasi, atau "..".
+const REMOTE_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/u;
+
+export function isValidRemoteModelId(value) {
+  return typeof value === 'string' && REMOTE_MODEL_PATTERN.test(value) && !value.includes('..');
+}
+
 const OPENAI_FUTURE_MODEL = Object.freeze({
   provider: AI_PROVIDERS.OPENAI,
   modelId: 'gpt-6-luna',
@@ -103,6 +150,7 @@ const OPENAI_FUTURE_MODEL = Object.freeze({
 export const AI_MODEL_CATALOG = Object.freeze({
   [GEMINI_35_FLASH_LITE.modelId]: GEMINI_35_FLASH_LITE,
   [GEMINI_31_FLASH_LITE.modelId]: GEMINI_31_FLASH_LITE,
+  [NVIDIA_NIM_CHAT.modelId]: NVIDIA_NIM_CHAT,
   [OPENAI_FUTURE_MODEL.modelId]: OPENAI_FUTURE_MODEL,
 });
 
@@ -111,6 +159,7 @@ export const AI_BACKEND_MODELS = Object.freeze({
     GEMINI_35_FLASH_LITE.modelId,
     GEMINI_31_FLASH_LITE.modelId,
   ]),
+  [AI_PROVIDERS.NVIDIA]: Object.freeze([NVIDIA_NIM_CHAT.modelId]),
   [AI_PROVIDERS.OPENAI]: Object.freeze([]),
 });
 
@@ -135,7 +184,7 @@ export function isAIModelSelectable(modelId, capability, mimeType = null) {
   const model = getAIModel(modelId);
   if (
     model === null
-    || model.provider !== AI_PROVIDERS.GEMINI
+    || !AI_ACTIVE_PROVIDERS.includes(model.provider)
     || model.selectable !== true
     || model.accessMode !== AI_ACCESS_MODES.FREE_ONLY
     || !model.capabilities.includes(capability)
@@ -148,15 +197,14 @@ export function resolveAllowedAIModels(models = AI_BACKEND_MODELS) {
   const keys = models !== null && typeof models === 'object' && !Array.isArray(models)
     ? Object.keys(models)
     : [];
+  const expectedProviders = Object.keys(AI_BACKEND_MODELS);
+  const sameList = provider => Array.isArray(models[provider])
+    && models[provider].length === AI_BACKEND_MODELS[provider].length
+    && models[provider].every((modelId, index) => modelId === AI_BACKEND_MODELS[provider][index]);
   if (
-    keys.length !== 2
-    || !keys.includes(AI_PROVIDERS.OPENAI)
-    || !keys.includes(AI_PROVIDERS.GEMINI)
-    || !Array.isArray(models.openai)
+    keys.length !== expectedProviders.length
+    || !expectedProviders.every(provider => keys.includes(provider) && sameList(provider))
     || models.openai.length !== 0
-    || !Array.isArray(models.gemini)
-    || models.gemini.length !== AI_BACKEND_MODELS.gemini.length
-    || models.gemini.some((modelId, index) => modelId !== AI_BACKEND_MODELS.gemini[index])
   ) {
     throw new TypeError('Konfigurasi model provider tidak diizinkan');
   }

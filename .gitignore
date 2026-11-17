@@ -27,11 +27,21 @@ scratch/
 release-candidate*/
 credentials/
 
+# Kunci API lokal (development). Hanya contoh yang boleh di-commit.
+.env
+.env.*
+!.env.example
+
 # Claude Code / ECC (local install) — ignore all except the karpathy-guidelines skill
 .claude/*
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/karpathy-guidelines/
+
+# Skill agen lokal (ECC/Codex) — hanya skill khusus UniMate (unimate-*) yang dilacak
+.agents/skills/*
+!.agents/skills/unimate-*/
+.codex/
 
 # Archify diagram output
 .archify/

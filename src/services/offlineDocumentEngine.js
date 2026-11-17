@@ -104,6 +104,85 @@ function sanitizePdfFailure(error, signal) {
   return new OfflineDocumentEngineError('pdf_processing_failed');
 }
 
+/**
+ * Mengonversi item-item textContent PDF.js menjadi teks berbaris rapi berdasarkan
+ * koordinat transformasi posisi (Y descending, X ascending) bila tersedia.
+ * Fallback aman ke penggabungan berjarak jika transform tidak tersedia.
+ */
+export function formatPdfPageText(textContent) {
+  if (!textContent || !Array.isArray(textContent.items) || textContent.items.length === 0) {
+    return '';
+  }
+
+  const items = textContent.items.filter(it => typeof it?.str === 'string' && it.str.length > 0);
+  if (items.length === 0) return '';
+
+  const hasTransformCoords = items.some(it => Array.isArray(it.transform) && it.transform.length >= 6);
+
+  if (hasTransformCoords) {
+    const itemsWithCoords = items.map(it => ({
+      str: it.str,
+      x: Array.isArray(it.transform) && Number.isFinite(it.transform[4]) ? it.transform[4] : 0,
+      y: Array.isArray(it.transform) && Number.isFinite(it.transform[5]) ? it.transform[5] : 0,
+      w: Number.isFinite(it.width) ? it.width : 0,
+      hasEOL: Boolean(it.hasEOL),
+    }));
+
+    // Urutkan item dari atas ke bawah (Y descending di koordinat PDF)
+    const sortedByY = [...itemsWithCoords].sort((a, b) => b.y - a.y);
+    const lines = [];
+    let currentLine = [];
+    let currentY = null;
+
+    // Toleransi vertikal: perbedaan Y <= 3.0 pt dianggap satu baris
+    const Y_TOLERANCE = 3.0;
+
+    for (const item of sortedByY) {
+      if (currentY === null || Math.abs(item.y - currentY) <= Y_TOLERANCE) {
+        currentLine.push(item);
+        if (currentY === null) currentY = item.y;
+      } else {
+        // Urutkan item dalam baris dari kiri ke kanan (X ascending)
+        currentLine.sort((a, b) => a.x - b.x);
+        lines.push(currentLine);
+        currentLine = [item];
+        currentY = item.y;
+      }
+    }
+    if (currentLine.length > 0) {
+      currentLine.sort((a, b) => a.x - b.x);
+      lines.push(currentLine);
+    }
+
+    const formattedLines = lines.map(lineItems => {
+      let lineStr = '';
+      let prevRight = null;
+      for (const it of lineItems) {
+        if (prevRight !== null) {
+          const gap = it.x - prevRight;
+          if (gap > 1.5 && !lineStr.endsWith(' ') && !it.str.startsWith(' ')) {
+            lineStr += ' ';
+          }
+        }
+        lineStr += it.str;
+        prevRight = it.x + it.w;
+      }
+      return lineStr.replace(/[ \t]+/gu, ' ').trim();
+    }).filter(Boolean);
+
+    return formattedLines.join('\n');
+  }
+
+  // Fallback: Jika tidak ada koordinat transform
+  const parts = [];
+  for (const item of items) {
+    parts.push(item.str);
+    if (item.hasEOL) parts.push('\n');
+    else parts.push(' ');
+  }
+  return parts.join('').replace(/[ \t]+/gu, ' ').replace(/\n{3,}/gu, '\n\n').trim();
+}
+
 export async function extractPdfTextAndRender(input, options = {}) {
   const signal = options.signal;
   const maxPagePixels = options.maxPagePixels ?? DEFAULT_MAX_PAGE_PIXELS;
@@ -158,12 +237,7 @@ export async function extractPdfTextAndRender(input, options = {}) {
       assertNotAborted(signal);
       const textContent = await page.getTextContent({ disableNormalization: false });
       reportDiagnostic(options, 'pdf_text_extracted');
-      const text = textContent.items
-        .map(item => (typeof item?.str === 'string' ? item.str : ''))
-        .filter(Boolean)
-        .join(' ')
-        .replace(/\s+/gu, ' ')
-        .trim();
+      const text = formatPdfPageText(textContent);
 
       const initialViewport = page.getViewport({ scale: options.scale ?? 1.5 });
       const initialPixels = initialViewport.width * initialViewport.height;
@@ -408,19 +482,7 @@ export async function extractPdfTextOnly(input, options = {}) {
         const textContent = await page.getTextContent({ disableNormalization: false });
         assertNotAborted(signal);
 
-        // Gabungkan item teks dengan mempertahankan urutan halaman.
-        // Gunakan pemisah spasi antar item dan baris baru antar blok (hasEOL).
-        const parts = [];
-        for (const item of textContent.items) {
-          if (typeof item?.str !== 'string') continue;
-          const str = item.str;
-          if (!str) continue;
-          parts.push(str);
-          // hasEOL menandai akhir baris dalam PDF — tambahkan newline agar
-          // teks lebih mudah dibaca dan tidak menyatukan kata sembarangan.
-          if (item.hasEOL) parts.push('\n');
-        }
-        pageText = parts.join('').replace(/[ \t]+/gu, ' ').replace(/\n{3,}/gu, '\n\n').trim();
+        pageText = formatPdfPageText(textContent);
       } finally {
         page.cleanup();
       }
@@ -585,15 +647,7 @@ export async function processPdfDocumentOffline(input, options = {}) {
         const textContent = await page.getTextContent({ disableNormalization: false });
         assertNotAborted(signal);
 
-        const parts = [];
-        for (const item of textContent.items) {
-          if (typeof item?.str !== 'string') continue;
-          const str = item.str;
-          if (!str) continue;
-          parts.push(str);
-          if (item.hasEOL) parts.push('\n');
-        }
-        pageText = parts.join('').replace(/[ \t]+/gu, ' ').replace(/\n{3,}/gu, '\n\n').trim();
+        pageText = formatPdfPageText(textContent);
       } finally {
         page.cleanup();
       }

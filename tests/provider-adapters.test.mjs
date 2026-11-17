@@ -43,12 +43,15 @@ function createGeminiTransport(overrides = {}) {
     async send(options) {
       calls.push(structuredClone({ ...options, signal: undefined }));
       if (overrides.response) return overrides.response;
-      const result = SYNTHETIC_RESULTS_BY_CAPABILITY[overrides.capability ?? AI_CAPABILITIES.CHAT];
+      const capability = overrides.capability ?? AI_CAPABILITIES.CHAT;
+      const result = SYNTHETIC_RESULTS_BY_CAPABILITY[capability];
+      // Chat dijawab sebagai teks biasa; kapabilitas lain tetap JSON.
+      const text = capability === AI_CAPABILITIES.CHAT ? result.message : JSON.stringify(result);
       return {
         ok: true,
         status: 200,
         body: {
-          candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(result) }] } }],
+          candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }],
         },
       };
     },
@@ -148,8 +151,9 @@ test('respons malformed ditolak sebelum mencapai router', async () => {
 test('factory executor memakai allowlist backend, mengosongkan OpenAI, dan menolak model arbitrer', async () => {
   const transport = createGeminiTransport();
   const defaultExecutors = await createProviderExecutors({ transport, outputTokens: outputTokens() });
-  assert.deepEqual(Object.keys(defaultExecutors), ['gemini', 'openai']);
+  assert.deepEqual(Object.keys(defaultExecutors), ['gemini', 'nvidia', 'openai']);
   assert.deepEqual(Object.keys(defaultExecutors.gemini), [AI_DEFAULT_MODEL_ID]);
+  assert.deepEqual(Object.keys(defaultExecutors.nvidia), ['nvidia-nim-chat']);
   assert.deepEqual(Object.keys(defaultExecutors.openai), []);
   await assert.rejects(createProviderExecutors({
     models: { openai: ['openai-configured'], gemini: ['gemini-configured'] },

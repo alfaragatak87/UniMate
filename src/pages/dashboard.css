@@ -1,0 +1,963 @@
+/*
+ * Dashboard: tenang dan mudah dipindai. Satu titik fokus (kartu "kelas sekarang/berikutnya"), biru UniMate sebagai
+ * satu-satunya warna aksi, label kalimat biasa. Seluruh kelas berawalan .dash- agar tidak bersinggungan dengan
+ * index.css. Warna hanya lewat token (index.css dan theme-tokens.css); teks memakai token -fg.
+ * Arah desain dan alasan: DESIGN.md.
+ */
+
+.dash {
+  container-type: inline-size;
+  container-name: dash;
+  color: var(--text-main);
+
+  /* Skala tipe: 12 / 14 / 15 / 16 / 28 (nilai angka IPK memakai clamp sendiri). */
+  --dash-fs-meta: 0.875rem;
+  --dash-fs-body: 0.9375rem;
+  --dash-fs-panel-title: 0.9375rem;
+  --dash-fs-stat: 1.5rem;
+
+  /* Padat (opsi B): seluruh dashboard muat satu layar laptop. Baris daftar bukan tautan, jadi tanpa tinggi minimum 44px. */
+  --dash-gap: 0.875rem;
+  --dash-panel-pad: 1rem 1.125rem;
+  --dash-radius: 14px;
+  --dash-row-min: 0;
+}
+
+/* ------------------------------------------------------------ header */
+.dash-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.875rem;
+}
+
+.dash-title {
+  margin: 0 0 0.125rem;
+  font-size: clamp(1.375rem, 1.2rem + 0.6vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.dash-meta {
+  margin: 0;
+  font-size: var(--dash-fs-meta);
+  line-height: 1.5;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.dash-strong {
+  font-weight: 600;
+}
+
+/* Tanggal ada di header pada layar >= 769px; di HP header tidak memuat jam dan tanggal (.hide-on-mobile). */
+@media (min-width: 769px) {
+  .dash-today {
+    display: none;
+  }
+}
+
+.dash-phase-label {
+  color: var(--tone-fg);
+}
+
+.dash-inline-link {
+  color: var(--primary-fg);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.dash-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--surface-solid);
+  color: var(--text-main);
+  font-size: var(--dash-fs-body);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out;
+}
+
+.dash-action:hover {
+  border-color: var(--primary-fg);
+  background: var(--primary-bg);
+}
+
+.dash-action:active {
+  transform: scale(0.98);
+}
+
+.dash-action--primary {
+  border-color: var(--primary-solid);
+  background: var(--primary-solid);
+  color: #ffffff;
+  box-shadow: var(--v-shadow-solid);
+}
+
+.dash-header .dash-action:not(.dash-action--primary) {
+  box-shadow: var(--v-shadow-card);
+}
+
+.dash-action--primary:hover {
+  border-color: var(--primary-solid-hover);
+  background: var(--primary-solid-hover);
+}
+
+/* ------------------------------------------------------------ panel */
+.dash-panel {
+  min-width: 0;
+  padding: var(--dash-panel-pad);
+  border: 1px solid var(--border-color);
+  border-radius: var(--dash-radius);
+  /* Solid: panel tidak berubah warna menurut apa yang ada di belakangnya. Bayangan lembut ungu seperti referensi. */
+  background: var(--surface-solid);
+  box-shadow: var(--v-shadow-card);
+}
+
+.dash-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* Judul panel selalu satu baris; bila kolom sempit, dipotong dengan elipsis, tautan di kanan tetap utuh. */
+.dash-panel-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--dash-fs-panel-title);
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-panel-head .dash-link {
+  flex-shrink: 0;
+  min-height: 2.5rem;
+}
+
+/* Penanda judul: ungu = akademik, biru = waktu (jadwal), teal = tugas. Dekoratif; makna ada di teks judul. */
+.dash-panel-title::before,
+.dash-title::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 1.05em;
+  margin-right: 0.625rem;
+  border-radius: 2px;
+  background-color: var(--dash-marker, var(--v-fg));
+  vertical-align: -0.15em;
+}
+
+.dash-title::before {
+  height: 0.95em;
+  margin-right: 0.75rem;
+  vertical-align: -0.1em;
+}
+
+.dash-panel--tasks { --dash-marker: var(--v-teal-fg); }
+.dash-panel--schedule { --dash-marker: var(--v-blue-fg); }
+
+.dash-name {
+  color: var(--primary-fg);
+}
+
+.dash-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  margin-right: -0.5rem;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  color: var(--primary-fg);
+  font-size: var(--dash-fs-meta);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 150ms ease-out, transform 150ms ease-out;
+}
+
+.dash-link:hover {
+  background: var(--primary-bg);
+}
+
+.dash-link:active {
+  transform: scale(0.98);
+}
+
+.dash-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.75rem 0 0;
+}
+
+.dash-empty p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--dash-fs-body);
+}
+
+.dash-empty-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dash-empty-icon {
+  flex-shrink: 0;
+  color: var(--v-teal-fg);
+}
+
+/*
+ * Animasi (CSS murni, sekali jalan, tanpa looping). Aturan prefers-reduced-motion global di theme-tokens.css
+ * memendekkan durasi jadi hampir nol, dan fill-mode both membuat keadaan akhir (ikon penuh) tetap tampil.
+ * 1) Scan dokumen: garis tengah ikon menyapu naik-turun satu kali saat hover/fokus.
+ * 2) Tugas kosong: dua tanda centang tergambar sekali saat panel tampil.
+ */
+@keyframes dash-scan-sweep {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(-4px); }
+  70% { transform: translateY(4px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes dash-check-draw {
+  from { stroke-dashoffset: 9; }
+  to { stroke-dashoffset: 0; }
+}
+
+.dash-action:is(:hover, :focus-visible) .dash-scan-icon path:last-child {
+  animation: dash-scan-sweep 600ms ease-in-out both;
+}
+
+.dash-empty-icon path:nth-child(n + 4) {
+  stroke-dasharray: 9;
+  animation: dash-check-draw 500ms ease-out both;
+}
+
+/* Ikon bergerak saat hover/fokus (pola animated-icons, CSS murni): chevron bergeser, plus berputar seperempat. */
+.dash-link-icon,
+.dash-plus-icon {
+  transition: transform 200ms ease-out;
+}
+
+.dash-link:is(:hover, :focus-visible) .dash-link-icon {
+  transform: translateX(3px);
+}
+
+.dash-action:is(:hover, :focus-visible) .dash-plus-icon {
+  transform: rotate(90deg);
+}
+
+/* 3) Ilustrasi kartu fokus muncul naik perlahan satu kali. */
+@keyframes dash-art-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Label angka: kalimat biasa, bukan huruf kapital berjarak lebar. */
+.dash-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--dash-fs-meta);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.dash-estimate {
+  padding: 0 0.375rem;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--warning-fg);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* Makna status lewat warna token -fg dan SELALU disertai teks. */
+.dash-tone-primary { --tone-fg: var(--primary-fg); --tone-bg: var(--primary-bg); }
+.dash-tone-success { --tone-fg: var(--success-fg); --tone-bg: var(--success-bg); }
+.dash-tone-warning { --tone-fg: var(--warning-fg); --tone-bg: var(--warning-bg); }
+.dash-tone-danger { --tone-fg: var(--danger-fg); --tone-bg: var(--danger-bg); }
+.dash-tone-info { --tone-fg: var(--primary-fg); --tone-bg: var(--primary-bg); }
+.dash-tone-neutral { --tone-fg: var(--text-muted); --tone-bg: transparent; }
+
+.dash-meta.dash-tone-danger {
+  color: var(--tone-fg);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ kartu fokus */
+.dash-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+}
+
+/* Kartu fokus: tint ungu solid di semua keadaan (garis dekoratif ada di brand-scope.css). */
+.dash-focus,
+.dash-focus--primary {
+  border-color: transparent;
+  background: var(--v-tint);
+}
+
+/* Warna ilustrasi laptop dan buku (StudyIllustration.jsx): bidang solid, tanpa gradient. */
+.dash-focus {
+  --ill-shadow: rgba(98, 54, 222, 0.14);
+  --ill-book-top: #8f73f5;
+  --ill-book-side: #6a4be0;
+  --ill-book2-top: #a993fa;
+  --ill-book2-side: #7d62ea;
+  --ill-pages: #faf8ff;
+  --ill-page-line: #d8d0f5;
+  --ill-bookmark: #4f25c0;
+  --ill-bezel: #2f2a57;
+  --ill-edge: #b9addf;
+  --ill-edge-dark: #9d8fd3;
+  --ill-screen: #6c47e8;
+  --ill-screen-wave: #9b7ff7;
+  --ill-screen-line: #ddd3ff;
+  --ill-body: #ebe6fb;
+  --ill-keys: #d2c8f3;
+  --ill-key-line: #b7aae6;
+}
+
+body.dark .dash-focus {
+  --ill-shadow: rgba(0, 0, 0, 0.4);
+  --ill-book-top: #7b5cf0;
+  --ill-book-side: #5536c9;
+  --ill-book2-top: #9a82f8;
+  --ill-book2-side: #6c4fe0;
+  --ill-pages: #e9e4ff;
+  --ill-page-line: #b9addf;
+  --ill-bookmark: #c9b8ff;
+  --ill-bezel: #120f2b;
+  --ill-edge: #4b4482;
+  --ill-edge-dark: #3a346b;
+  --ill-screen: #7c5cf2;
+  --ill-screen-wave: #a58cff;
+  --ill-screen-line: #e6deff;
+  --ill-body: #5f5899;
+  --ill-keys: #4a4380;
+  --ill-key-line: #3d3770;
+}
+
+/* Ilustrasi hanya tampil bila kartu cukup lebar; teks diberi ruang di kanan supaya tidak tertimpa. */
+.dash-focus-art {
+  display: none;
+}
+
+.dash-focus-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.dash-focus-label {
+  margin: 0;
+  font-size: var(--dash-fs-meta);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.dash-focus--primary .dash-focus-label {
+  color: var(--primary-fg);
+}
+
+.dash-focus-title {
+  margin: 0;
+  font-size: clamp(1.25rem, 1.05rem + 0.6vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.dash-focus-detail {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Baris atas kartu fokus: keterangan keadaan + label hitung mundur (kapsul kecil berbingkai, bukan kolom terpisah). */
+.dash-focus-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+}
+
+.dash-focus-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0 0.625rem;
+  border: 1px solid var(--v-border);
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--primary-fg);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dash-focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  grid-column: 1 / -1;
+}
+
+/* ------------------------------------------------------------ angka ringkasan */
+.dash-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+}
+
+.dash-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dash-figure .dash-link {
+  align-self: flex-start;
+  margin-left: -0.5rem;
+}
+
+.dash-ipk-value,
+.dash-stat-value {
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-ipk-value {
+  font-size: clamp(2.25rem, 1.9rem + 1vw, 2.75rem);
+  letter-spacing: -0.02em;
+}
+
+.dash-stat-value {
+  font-size: var(--dash-fs-stat);
+  letter-spacing: -0.01em;
+}
+
+.dash-value-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--dash-fs-panel-title);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ grid panel */
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--dash-gap);
+}
+
+.dash-task-count,
+.dash-trend-note {
+  margin-bottom: 0.25rem;
+}
+
+/* ------------------------------------------------------------ daftar baris */
+.dash-list,
+.dash-rail {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Baris bukan tautan: tanpa efek hover (hover menjanjikan klik). */
+.dash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--dash-row-min);
+  padding: 0.3125rem 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.dash-row:last-child {
+  border-bottom: 0;
+}
+
+.dash-row-main,
+.dash-rail-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dash-row-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.dash-row-aside {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.dash-date,
+.dash-number {
+  font-size: var(--dash-fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Penanda status: teks biasa berbobot di atas tint (bukan huruf kapital berjarak lebar). */
+.dash-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dash-total {
+  margin-top: 0.375rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--border-color);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ rel jadwal */
+.dash-rail-item {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+  gap: 0.75rem;
+  min-height: var(--dash-row-min);
+}
+
+.dash-rail-time {
+  padding-top: 0.3125rem;
+  font-size: var(--dash-fs-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dash-rail-time .dash-meta {
+  white-space: normal;
+  font-weight: 400;
+}
+
+.dash-rail-body {
+  padding: 0.3125rem 0 0.3125rem 0.875rem;
+  border-left: 2px solid var(--border-color);
+}
+
+.dash-rail-item--berlangsung .dash-rail-body,
+.dash-rail-item--berikutnya .dash-rail-body {
+  border-left-color: var(--primary-fg);
+}
+
+.dash-rail-item--berlangsung .dash-meta {
+  color: var(--primary-fg);
+  font-weight: 600;
+}
+
+.dash-rail-item--selesai .dash-row-title {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.dash-rail-now {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.375rem;
+  color: var(--primary-fg);
+  font-size: var(--dash-fs-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-rail-now::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  background: var(--primary-fg);
+}
+
+/* ------------------------------------------------------------ chart */
+.dash-chart {
+  width: 100%;
+  height: 8rem;
+  margin-top: 0.25rem;
+}
+
+.dash-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ------------------------------------------------------------ responsif (container query) */
+@container dash (min-width: 40rem) {
+  .dash-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .dash-figures .dash-figure + .dash-figure {
+    padding-left: 1rem;
+    border-left: 1px solid var(--border-color);
+  }
+}
+
+/*
+ * Susunan opsi B (disetujui pemilik 17 Nov 2026): banner, lalu panel berdampingan supaya dashboard muat satu layar.
+ * Lebar menengah (jendela kecil, sidebar terbuka): dua kolom. Mulai 60rem (laptop 1366 px ke atas): tiga kolom, dengan
+ * mata kuliah di bawah jadwal dan grafik IPS di bawah ringkasan.
+ */
+@container dash (min-width: 40rem) and (max-width: 59.99rem) {
+  .dash-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'focus focus'
+      'tasks sched'
+      'summary trend'
+      'courses courses';
+  }
+
+  .dash-grid:not(:has(.dash-panel--schedule)) {
+    grid-template-areas:
+      'focus focus'
+      'tasks tasks'
+      'summary trend'
+      'courses courses';
+  }
+}
+
+@container dash (min-width: 60rem) {
+  .dash-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      'focus focus focus'
+      'tasks sched summary'
+      'tasks courses trend';
+  }
+
+  /* Tanpa kelas hari ini (panel jadwal tidak ada), mata kuliah naik ke kolom tengah. */
+  .dash-grid:not(:has(.dash-panel--schedule)) {
+    grid-template-areas:
+      'focus focus focus'
+      'tasks courses summary'
+      'tasks courses trend';
+  }
+
+  .dash-ipk-value {
+    font-size: 2.125rem;
+  }
+
+  .dash-panel--summary .dash-figure .dash-meta {
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+
+  .dash-chart {
+    height: 6rem;
+  }
+
+  .dash-panel--courses .dash-row {
+    padding: 0.125rem 0;
+  }
+
+  .dash-panel--courses .dash-total {
+    margin-top: 0.25rem;
+    padding-top: 0.25rem;
+  }
+
+  /* Tiga kolom: jarak dan kepala panel lebih rapat (tautan kepala 36px, di atas batas target WCAG 24px). */
+  .dash-grid {
+    gap: 0.75rem;
+  }
+
+  .dash-panel {
+    padding: 0.875rem 1.125rem;
+  }
+
+  .dash-panel-head .dash-link {
+    min-height: 2.25rem;
+  }
+
+  /* Kolom tengah dan kanan: rel jadwal dan grafik lebih rapat. */
+  .dash-rail-body {
+    padding-top: 0.1875rem;
+    padding-bottom: 0.1875rem;
+  }
+
+  .dash-rail-time {
+    padding-top: 0.1875rem;
+  }
+
+  .dash-chart {
+    height: 4.75rem;
+  }
+
+  /* Kolom sempit: judul tugas dan nama mata kuliah satu baris, judul lengkap tetap ada di halaman masing-masing. */
+  .dash-panel--tasks .dash-row-title,
+  .dash-panel--tasks .dash-row-main .dash-meta,
+  .dash-panel--courses .dash-row-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dash-panel--courses .dash-row {
+    border-bottom: 0;
+  }
+}
+
+/* Jarak header ke sapaan dirapatkan dari sisi Dashboard saja; posisi header tetap sama di semua halaman. */
+@media (min-width: 769px) {
+  .dash {
+    margin-top: -0.75rem;
+  }
+}
+
+@container dash (min-width: 40rem) {
+  .dash-focus { grid-area: focus; }
+  .dash-panel--tasks { grid-area: tasks; }
+  .dash-panel--schedule { grid-area: sched; }
+  .dash-panel--summary { grid-area: summary; }
+  .dash-panel--trend { grid-area: trend; }
+  .dash-panel--courses { grid-area: courses; }
+}
+
+@container dash (min-width: 48rem) {
+  .dash-focus {
+    min-height: 8.5rem;
+    padding-right: 17rem;
+  }
+
+  /*
+   * Kartu fokus lebih pendek: bila ada keterangan jam/ruang, tombol duduk sebaris tepat setelahnya (rata kiri, tidak
+   * mengambang). .dash-focus-main memakai display: contents agar anaknya ikut grid kartu; urutan baca tidak berubah.
+   */
+  .dash-focus:has(.dash-focus-detail) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1rem;
+    row-gap: 0.25rem;
+  }
+
+  .dash-focus:has(.dash-focus-detail) .dash-focus-main {
+    display: contents;
+  }
+
+  .dash-focus:has(.dash-focus-detail) :is(.dash-focus-top, .dash-focus-title, .dash-focus-main > .dash-meta) {
+    grid-column: 1 / -1;
+  }
+
+  .dash-focus:has(.dash-focus-detail) .dash-focus-detail {
+    grid-column: 1;
+  }
+
+  .dash-focus:has(.dash-focus-detail) .dash-focus-actions {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .dash-focus-actions .dash-action {
+    min-height: 2.375rem;
+  }
+
+  .dash-focus-art {
+    display: block;
+    position: absolute;
+    right: 1.25rem;
+    bottom: 0.25rem;
+    width: 14.5rem;
+    height: auto;
+    pointer-events: none;
+    animation: dash-art-in 700ms ease-out both;
+  }
+}
+
+/* Mode kontras tinggi Windows: ilustrasi dekoratif disembunyikan (dashboard.css dimuat setelah brand-scope.css). */
+@media (forced-colors: active) {
+  .dash-focus .dash-focus-art {
+    display: none;
+  }
+}
+
+/*
+ * HP dan jendela sempit: lebih padat supaya pengguna tidak perlu banyak menggulir. Hanya jarak dan ukuran huruf
+ * yang dikecilkan; urutan dan isi panel tetap. Tautan dan tombol tetap setinggi 44px (target sentuh).
+ */
+@container dash (max-width: 40rem) {
+  .dash {
+    --dash-gap: 0.75rem;
+    --dash-panel-pad: 1rem;
+    --dash-radius: 14px;
+  }
+
+  .dash-header {
+    gap: 0.75rem;
+    margin-bottom: 0.875rem;
+  }
+
+  .dash-title {
+    font-size: 1.375rem;
+  }
+
+  .dash-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .dash-action {
+    justify-content: center;
+    padding: 0 0.625rem;
+    font-size: 0.875rem;
+  }
+
+  .dash-focus {
+    gap: 0.75rem;
+    padding: 1rem;
+  }
+
+  .dash-focus-title {
+    font-size: 1.25rem;
+  }
+
+  .dash-panel-head {
+    margin-bottom: 0.25rem;
+  }
+
+  /* Baris daftar bukan tautan, jadi tidak perlu tinggi minimum 44px. */
+  .dash-row,
+  .dash-rail-item {
+    min-height: 0;
+  }
+
+  .dash-row {
+    padding: 0.4375rem 0;
+  }
+
+  .dash-rail-body {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+
+  .dash-rail-time {
+    padding-top: 0.375rem;
+  }
+
+  .dash-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .dash-figures .dash-figure + .dash-figure {
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--border-color);
+  }
+
+  .dash-ipk-value {
+    font-size: 2.25rem;
+  }
+
+  .dash-stat-value {
+    font-size: 1.5rem;
+  }
+
+  .dash-chart {
+    height: 9.5rem;
+  }
+
+  .dash-empty {
+    padding-top: 0.375rem;
+  }
+
+  /* HP: pratinjau tiga tugas teratas (terlambat selalu di depan); daftar lengkap lewat "Semua tugas". */
+  .dash-panel--tasks .dash-row:nth-child(n + 4) {
+    display: none;
+  }
+
+  .dash-row-title {
+    font-size: 0.875rem;
+  }
+
+  .dash-row .dash-meta,
+  .dash-rail-body .dash-meta {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  .dash-badge {
+    min-height: 1.25rem;
+    padding: 0 0.375rem;
+    font-size: 0.75rem;
+  }
+}
+
+@container dash (max-width: 30rem) {
+  .dash-rail-item {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .dash-row-aside {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 0.125rem;
+  }
+}

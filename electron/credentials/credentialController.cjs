@@ -75,10 +75,9 @@ function cloneStatus(status) {
   return Object.freeze({
     schemaVersion: status.schemaVersion,
     storage: status.storage,
-    providers: Object.freeze({
-      openai: status.providers.openai,
-      gemini: status.providers.gemini,
-    }),
+    providers: Object.freeze(Object.fromEntries(
+      Object.keys(status.providers).map(provider => [provider, status.providers[provider]]),
+    )),
   });
 }
 

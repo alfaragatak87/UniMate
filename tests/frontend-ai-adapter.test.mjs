@@ -181,7 +181,8 @@ test('mode tanpa Electron fail-closed dan tidak mencoba fetch', async () => {
     const client = createFrontendAIClient({ createRequestId: () => REQUEST_IDS[0] });
     await assert.rejects(
       client.chat({ message: 'Tidak boleh keluar', selection: createDefaultAISelection() }),
-      error => error instanceof FrontendAIError && error.code === 'backend_unavailable',
+      // Web/PWA tanpa bridge Electron: pesan khusus bahwa AI hanya ada di aplikasi desktop.
+      error => error instanceof FrontendAIError && error.code === 'desktop_required',
     );
     assert.equal(fetchCalls, 0);
   } finally {

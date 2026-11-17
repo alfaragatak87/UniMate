@@ -33,7 +33,7 @@ test('runtime sintetis melaporkan target packaged, model, routing, dan gate rend
     accessMode: 'free_only',
   });
   assert.equal(status.models.defaultModelId, 'gemini-3.5-flash-lite');
-  assert.deepEqual(status.models.available, ['gemini-3.5-flash-lite']);
+  assert.deepEqual(status.models.available, ['gemini-3.5-flash-lite', 'nvidia-nim-chat']);
   assert.deepEqual(status.models.partiallyVerified, ['gemini-3.1-flash-lite']);
   assert.equal(status.models.openaiEnabled, false);
   assert.equal(JSON.stringify(status).includes(SYNTHETIC_GEMINI_CREDENTIAL), false);

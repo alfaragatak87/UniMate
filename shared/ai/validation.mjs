@@ -1,6 +1,7 @@
 import {
   AI_ACCESS_MODE_VALUES,
   AI_ACCESS_MODES,
+  AI_ACTIVE_PROVIDERS,
   AI_ALLOWED_SENSITIVITIES,
   AI_CAPABILITIES,
   AI_CAPABILITY_VALUES,
@@ -10,7 +11,6 @@ import {
   AI_DOCUMENT_MIME_TYPES,
   AI_ERROR_CODE_VALUES,
   AI_LIMITS,
-  AI_PROVIDERS,
   AI_PROVIDER_VALUES,
   AI_REQUEST_ID_PATTERN,
   AI_SCAN_TYPE_VALUES,
@@ -26,7 +26,8 @@ import {
 import { recommendAIModel } from './modelRecommendation.mjs';
 import { validateAIDocumentPayload } from './documentValidation.mjs';
 
-const DAY_VALUES = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+const CHAT_HISTORY_ROLES = ['user', 'assistant'];
+const DAY_VALUES =['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const EXAM_VALUES = ['UTS', 'UAS'];
 const TASK_TYPE_VALUES = ['Individu', 'Kelompok'];
 const PROJECT_TYPE_VALUES = ['Tugas Harian', 'Projek Akhir', 'Kuis'];
@@ -135,7 +136,10 @@ function validateSelection(request, errors) {
   validateBoolean(value.freeTierDataConsent, `${path}.freeTierDataConsent`, errors);
   validatePositiveInteger(value.consentVersion, `${path}.consentVersion`, errors, Number.MAX_SAFE_INTEGER);
 
-  if (value.provider !== AI_PROVIDERS.GEMINI) addError(errors, `${path}.provider`, 'provider belum diaktifkan');
+  if (!AI_ACTIVE_PROVIDERS.includes(value.provider)) addError(errors, `${path}.provider`, 'provider belum diaktifkan');
+  if (getAIModel(value.modelId)?.provider !== value.provider) {
+    addError(errors, `${path}.provider`, 'provider tidak sesuai dengan model');
+  }
   if (value.accessMode !== AI_ACCESS_MODES.FREE_ONLY) addError(errors, `${path}.accessMode`, 'hanya Free Tier yang diizinkan');
   if (value.allowModelFallback !== false) addError(errors, `${path}.allowModelFallback`, 'fallback model otomatis belum diaktifkan');
   if (
@@ -169,11 +173,57 @@ function validateSelection(request, errors) {
 function validateChatInput(value, errors) {
   const path = '$.input';
   if (!requireObject(value, path, errors)) return;
-  const keys = ['message', 'locale'];
-  rejectUnknownKeys(value, keys, path, errors);
-  requireKeys(value, keys, path, errors);
+  rejectUnknownKeys(value, ['message', 'locale', 'history', 'attachments'], path, errors);
+  requireKeys(value, ['message', 'locale'], path, errors);
   validateString(value.message, `${path}.message`, errors, { min: 1, max: AI_LIMITS.CHAT_MESSAGE_CHARACTERS });
   validateString(value.locale, `${path}.locale`, errors, { min: 2, max: 32 });
+  if (Object.hasOwn(value, 'history')) validateChatHistory(value.history, `${path}.history`, errors);
+  if (Object.hasOwn(value, 'attachments')) validateChatAttachments(value.attachments, `${path}.attachments`, errors);
+}
+
+function validateChatAttachments(value, path, errors) {
+  if (!Array.isArray(value)) {
+    addError(errors, path, 'harus berupa array');
+    return;
+  }
+  if (value.length > AI_LIMITS.CHAT_ATTACHMENTS) {
+    addError(errors, path, `maksimal ${AI_LIMITS.CHAT_ATTACHMENTS} lampiran`);
+  }
+  value.forEach((entry, index) => {
+    const entryPath = `${path}[${index}]`;
+    if (!requireObject(entry, entryPath, errors)) return;
+    rejectUnknownKeys(entry, ['name', 'text'], entryPath, errors);
+    requireKeys(entry, ['name', 'text'], entryPath, errors);
+    validateString(entry.name, `${entryPath}.name`, errors, {
+      min: 1,
+      max: AI_LIMITS.CHAT_ATTACHMENT_NAME_CHARACTERS,
+    });
+    validateString(entry.text, `${entryPath}.text`, errors, {
+      min: 1,
+      max: AI_LIMITS.CHAT_ATTACHMENT_CHARACTERS,
+    });
+  });
+}
+
+function validateChatHistory(value, path, errors) {
+  if (!Array.isArray(value)) {
+    addError(errors, path, 'harus berupa array');
+    return;
+  }
+  if (value.length > AI_LIMITS.CHAT_HISTORY_MESSAGES) {
+    addError(errors, path, `maksimal ${AI_LIMITS.CHAT_HISTORY_MESSAGES} pesan`);
+  }
+  value.forEach((entry, index) => {
+    const entryPath = `${path}[${index}]`;
+    if (!requireObject(entry, entryPath, errors)) return;
+    rejectUnknownKeys(entry, ['role', 'content'], entryPath, errors);
+    requireKeys(entry, ['role', 'content'], entryPath, errors);
+    validateEnum(entry.role, CHAT_HISTORY_ROLES, `${entryPath}.role`, errors);
+    validateString(entry.content, `${entryPath}.content`, errors, {
+      min: 1,
+      max: AI_LIMITS.CHAT_HISTORY_MESSAGE_CHARACTERS,
+    });
+  });
 }
 
 function validateAnalyticsCell(value, path, errors) {
@@ -393,7 +443,7 @@ function validateSuccessMeta(value, capability, errors) {
   validateBoolean(value.fallbackUsed, `${path}.fallbackUsed`, errors);
   validatePositiveInteger(value.attemptCount, `${path}.attemptCount`, errors, 2);
   const model = getAIModel(value.modelId);
-  if (value.provider !== AI_PROVIDERS.GEMINI) addError(errors, `${path}.provider`, 'provider aktif harus Gemini');
+  if (!AI_ACTIVE_PROVIDERS.includes(value.provider)) addError(errors, `${path}.provider`, 'provider respons belum diaktifkan');
   if (model?.provider !== value.provider || model?.selectable !== true || !model.capabilities.includes(capability)) {
     addError(errors, `${path}.modelId`, 'model respons tidak diizinkan');
   }

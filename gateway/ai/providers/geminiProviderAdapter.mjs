@@ -9,7 +9,7 @@ import {
   createProviderPrompt,
   normalizeAdapterError,
   normalizeProviderConfig,
-  parseCapabilityResult,
+  resolveCapabilityResult,
 } from './providerAdapterSupport.mjs';
 
 function extractCandidateText(body) {
@@ -42,6 +42,7 @@ export function createGeminiProviderAdapter(options = {}) {
           throw new ProviderAdapterError(AI_PROVIDER_ERROR_CODES.INVALID_REQUEST);
         }
         const prompt = createProviderPrompt(input.request);
+        const isPlainText = prompt.responseFormat === 'text';
         const parts = [{ text: prompt.userText }];
         if (prompt.file) {
           parts.push({
@@ -61,16 +62,27 @@ export function createGeminiProviderAdapter(options = {}) {
           },
           body: {
             systemInstruction: { parts: [{ text: prompt.instructions }] },
-            contents: [{ role: 'user', parts }],
-            generationConfig: {
-              maxOutputTokens: config.outputTokens[input.request.capability],
-              responseMimeType: 'application/json',
-              responseJsonSchema: prompt.schema,
-            },
+            contents: [
+              ...(prompt.history ?? []).map(entry => ({
+                role: entry.role === 'assistant' ? 'model' : 'user',
+                parts: [{ text: entry.content }],
+              })),
+              { role: 'user', parts },
+            ],
+            generationConfig: isPlainText
+              ? {
+                maxOutputTokens: config.outputTokens[input.request.capability],
+                temperature: prompt.temperature,
+              }
+              : {
+                maxOutputTokens: config.outputTokens[input.request.capability],
+                responseMimeType: 'application/json',
+                responseJsonSchema: prompt.schema,
+              },
           },
         });
         if (!response.ok) throw new ProviderAdapterError(classifyHttpError(response.status, response.body));
-        const result = parseCapabilityResult(input.request, extractCandidateText(response.body));
+        const result = resolveCapabilityResult(input.request, prompt, extractCandidateText(response.body));
         return Object.freeze({ provider: AI_PROVIDERS.GEMINI, modelId: config.model, result });
       } catch (error) {
         throw normalizeAdapterError(error);

@@ -5,7 +5,8 @@ import { AI_CAPABILITIES, AI_LIMITS } from '../../shared/ai/contracts.mjs';
 export const MAX_AI_JSON_BYTES = Math.ceil(AI_LIMITS.DOCUMENT_BYTES / 3) * 4 + (64 * 1024);
 
 const CAPABILITY_BODY_LIMITS = Object.freeze({
-  [AI_CAPABILITIES.CHAT]: 32 * 1024,
+  // Memuat pesan, riwayat, dan hingga CHAT_ATTACHMENTS lampiran teks (kasus terburuk 3 byte per karakter).
+  [AI_CAPABILITIES.CHAT]: 512 * 1024,
   [AI_CAPABILITIES.ANALYTICS]: 512 * 1024,
   [AI_CAPABILITIES.DOCUMENT_SCAN]: MAX_AI_JSON_BYTES,
 });

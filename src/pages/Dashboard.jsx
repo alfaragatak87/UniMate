@@ -1,16 +1,332 @@
-import { BookOpen, CheckCircle, Clock, Calendar as CalIcon, Calendar, ChevronRight, Sparkles, TrendingUp, AlertCircle, BarChart2, GraduationCap, Hash, Building2, MapPin, Search, User } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { Calendar, ChevronRight, ListChecks, Plus, ScanLine } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import ConfirmDialog from '../components/ConfirmDialog';
+import StudyIllustration from '../components/StudyIllustration';
 import { useAppContext } from '../context/AppContext';
+import { useMinuteClock } from '../hooks/useMinuteClock';
 import { Link, useNavigate } from 'react-router-dom';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { CartesianGrid, Line, LineChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  buildScheduleRail,
+  computeAcademicStats,
+  daysUntilDate,
+  getTrendData,
+  getTrendDomain,
+  listActiveCourses,
+  summarizeTasks,
+} from '../utils/academicStats';
+import { formatClock, getFocusState, pickNearestDeadline } from '../utils/dashboardFocus';
+import './dashboard.css';
+
+const STATUS_LABELS = {
+  selesai: 'Selesai',
+  berlangsung: 'Berlangsung',
+  berikutnya: 'Berikutnya',
+  'tanpa-jam': 'Jam belum diisi',
+};
+
+// Panel dashboard dibatasi supaya seluruh dashboard muat satu layar di laptop (opsi B, disetujui pemilik 17 Nov 2026).
+const DASH_LIST_LIMIT = 4;
+const DASH_COURSE_LIMIT = 3;
+
+const DUE_BADGES = {
+  overdue: { label: 'Terlambat', tone: 'danger' },
+  today: { label: 'Hari ini', tone: 'warning' },
+};
+
+function formatShortDate(deadline) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(deadline);
+  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(deadline);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+}
+
+function getPhaseView(phase, semesterProfile, daysUntil) {
+  const semesterNumber = Number.parseInt(semesterProfile, 10);
+  const current = Number.isFinite(semesterNumber) ? `Semester ${semesterNumber}` : 'Semester ini';
+  const next = Number.isFinite(semesterNumber) ? `Semester ${semesterNumber + 1}` : 'Semester berikutnya';
+  switch (phase) {
+    case 'libur':
+      return daysUntil !== null
+        ? { label: 'Libur semester', tone: 'success', text: daysUntil === 0 ? `${next} dimulai hari ini.` : `${next} dimulai ${daysUntil} hari lagi.` }
+        : { label: 'Libur semester', tone: 'success', text: 'Tanggal semester berikutnya belum diatur.', action: { to: '/profile', label: 'Atur tanggal' } };
+    case 'krs':
+      return { label: 'Masa KRS', tone: 'info', text: `Unggah KRS dan jadwal mingguan ${current}.`, action: { to: '/semesters', label: 'Buka semester' } };
+    case 'kuliah':
+      return { label: 'Masa perkuliahan', tone: 'primary', text: `${current} berjalan.` };
+    case 'uts':
+      return { label: 'Ujian tengah semester', tone: 'warning', text: 'Pastikan jadwal KRU UTS sudah ada.', action: { to: '/semesters', label: 'Buka semester' } };
+    case 'uas':
+      return { label: 'Ujian akhir semester', tone: 'danger', text: 'Pastikan jadwal KRU UAS sudah ada.', action: { to: '/semesters', label: 'Buka semester' } };
+    case 'khs':
+      return { label: 'Akhir semester', tone: 'neutral', text: 'Unggah KHS dan atur tanggal libur di profil.', action: { to: '/semesters', label: 'Buka semester' } };
+    default:
+      return { label: 'Fase semester', tone: 'neutral', text: 'Fase belum diatur.', action: { to: '/profile', label: 'Atur di profil' } };
+  }
+}
+
+function PanelLink({ to, children }) {
+  return (
+    <Link to={to} className="dash-link">
+      {children} <ChevronRight size={16} className="dash-link-icon" aria-hidden="true" />
+    </Link>
+  );
+}
+
+function EmptyState({ text, action, Icon }) {
+  return (
+    <div className="dash-empty">
+      <p className={Icon ? 'dash-empty-line' : undefined}>
+        {Icon && <Icon size={20} className="dash-empty-icon" aria-hidden="true" />}
+        {text}
+      </p>
+      {action && <PanelLink to={action.to}>{action.label}</PanelLink>}
+    </div>
+  );
+}
+
+// Kartu fokus: satu jawaban untuk "sekarang aku harus ke mana?" (lihat utils/dashboardFocus.js untuk semua keadaan).
+function FocusCard({ focus }) {
+  // Hitung mundur kelas berlangsung/berikutnya tampil sebagai label kecil di samping keterangan, bukan kolom terpisah.
+  const countdown = focus.tone === 'primary' ? focus.hint : null;
+  return (
+    <section className={`dash-panel dash-focus dash-focus--${focus.tone}`} aria-labelledby="dash-focus-label">
+      <div className="dash-focus-main">
+        <div className="dash-focus-top">
+          <h2 id="dash-focus-label" className="dash-focus-label">{focus.label}</h2>
+          {countdown && <p className="dash-focus-chip">{countdown}</p>}
+        </div>
+        <p className="dash-focus-title">{focus.title}</p>
+        {focus.detail && <p className="dash-focus-detail">{focus.detail}</p>}
+        {focus.tone !== 'primary' && focus.hint && <p className="dash-meta">{focus.hint}</p>}
+      </div>
+      {focus.actions.length > 0 && (
+        <div className="dash-focus-actions">
+          {focus.actions.map(action => (
+            <Link key={action.to} to={action.to} className={`dash-action${action.primary ? ' dash-action--primary' : ''}`}>
+              {action.label}
+            </Link>
+          ))}
+        </div>
+      )}
+      <StudyIllustration className="dash-focus-art" />
+    </section>
+  );
+}
+
+function ScheduleRail({ rail, nowLabel, isHoliday, hasCurrentSemester }) {
+  const timedCount = rail.items.filter(item => item.startMin !== null).length;
+  if (rail.items.length === 0) {
+    const text = isHoliday ? 'Libur semester. Tidak ada kelas.' : hasCurrentSemester ? 'Tidak ada kelas hari ini.' : 'Belum ada semester aktif.';
+    const action = hasCurrentSemester || isHoliday ? { to: '/timetable', label: 'Lihat jadwal' } : { to: '/semesters', label: 'Atur semester' };
+    return <EmptyState text={text} action={action} />;
+  }
+
+  const rows = [];
+  rail.items.forEach((item, index) => {
+    if (timedCount > 0 && index === rail.markerIndex) {
+      rows.push(<li key="now" className="dash-rail-now">Sekarang · {nowLabel}</li>);
+    }
+    const { course } = item;
+    rows.push(
+      <li key={item.key} className={`dash-rail-item dash-rail-item--${item.status}`}>
+        <span className="dash-rail-time">
+          {item.startMin !== null ? <><time>{formatClock(item.startMin)}</time>{'–'}<time>{formatClock(item.endMin)}</time></> : <span className="dash-meta">Jam belum diisi</span>}
+        </span>
+        <span className="dash-rail-body">
+          <span className="dash-row-title">{course.name}</span>
+          <span className="dash-meta">{[course.room, item.startMin !== null ? STATUS_LABELS[item.status] : null].filter(Boolean).join(' · ')}</span>
+        </span>
+      </li>,
+    );
+  });
+  if (timedCount > 0 && rail.items.length === timedCount && rail.markerIndex >= timedCount) {
+    rows.push(<li key="now" className="dash-rail-now">Sekarang · {nowLabel}</li>);
+  }
+
+  return <ol className="dash-rail">{rows}</ol>;
+}
+
+function TaskList({ summary }) {
+  if (summary.upcoming.length === 0) {
+    return <EmptyState text="Tidak ada tugas aktif." Icon={ListChecks} action={{ to: '/tasks', label: 'Tambah tugas' }} />;
+  }
+  // Dashboard hanya pratinjau (terlambat lebih dulu); jumlah total ada di baris ringkas, daftar lengkap lewat "Semua tugas".
+  return (
+    <ul className="dash-list">
+      {summary.upcoming.slice(0, DASH_LIST_LIMIT).map(task => {
+        const badge = DUE_BADGES[task.dueState];
+        return (
+          <li key={task.id ?? task.title} className="dash-row">
+            <span className="dash-row-main">
+              <span className="dash-row-title">{task.title}</span>
+              <span className="dash-meta">{task.course || 'Umum'}</span>
+            </span>
+            <span className="dash-row-aside">
+              {badge && <span className={`dash-badge dash-tone-${badge.tone}`}>{badge.label}</span>}
+              <span className="dash-date">{formatShortDate(task.deadline) || 'Tanpa tenggat'}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Figure({ label, estimate, value, valueClass, note, action }) {
+  return (
+    <div className="dash-figure">
+      <p className="dash-label">{label} {estimate && <span className="dash-estimate">Perkiraan</span>}</p>
+      {value !== null ? <p className={valueClass}>{value}</p> : <p className="dash-value-empty">Belum ada</p>}
+      <p className="dash-meta">{note}</p>
+      {action && <PanelLink to={action.to}>{action.label}</PanelLink>}
+    </div>
+  );
+}
+
+function SummaryPanel({ stats }) {
+  const { ipk, ipkMode, countedCourses, incompleteCount, repeatedCount, sksLulus } = stats;
+  let ipkNote = 'Isi nilai semester untuk melihat IPK.';
+  if (ipkMode === 'estimate' && countedCourses === 0) ipkNote = 'Rata-rata IPS semester, bukan IPK berbobot.';
+  else if (ipkMode === 'estimate') ipkNote = `${incompleteCount} mata kuliah bernilai belum punya SKS atau bobot.`;
+  else if (ipkMode === 'exact') ipkNote = `${countedCourses} mata kuliah dihitung${repeatedCount > 0 ? `, ${repeatedCount} diulang (nilai terbaru)` : ''}.`;
+  return (
+    <section className="dash-panel dash-panel--summary" aria-labelledby="dash-summary-title">
+      <div className="dash-panel-head">
+        <h2 id="dash-summary-title" className="dash-panel-title">Ringkasan akademik</h2>
+        <PanelLink to="/semesters">Nilai</PanelLink>
+      </div>
+      <div className="dash-figures">
+        <Figure
+          label="IPK kumulatif"
+          estimate={ipkMode === 'estimate'}
+          value={ipk !== null ? ipk.toFixed(2) : null}
+          valueClass="dash-ipk-value"
+          note={ipkNote}
+          action={ipkMode === 'none' ? { to: '/semesters', label: 'Isi nilai' } : null}
+        />
+        <Figure
+          label="SKS lulus"
+          value={sksLulus !== null ? sksLulus : null}
+          valueClass="dash-stat-value"
+          note={sksLulus !== null ? 'Nilai terbaru per mata kuliah.' : 'Muncul setelah nilai diisi.'}
+        />
+      </div>
+    </section>
+  );
+}
+
+function trendSummary(points) {
+  if (points.length < 2) return '';
+  const last = points[points.length - 1];
+  const previous = points[points.length - 2];
+  const delta = last.ips - previous.ips;
+  if (Math.abs(delta) < 0.005) return `IPS sama dengan ${previous.label}.`;
+  return `IPS ${delta > 0 ? 'naik' : 'turun'} ${Math.abs(delta).toFixed(2)} dari ${previous.label}.`;
+}
+
+function TrendPanel({ trend }) {
+  if (trend.points.length === 0) {
+    return <EmptyState text="Belum ada nilai IPS." action={{ to: '/semesters', label: 'Isi nilai' }} />;
+  }
+  const summaryText = trend.points.map(point => `${point.label} ${point.ips.toFixed(2)}`).join(', ');
+  // Nilai IPS sudah tertulis di setiap titik, jadi sumbu Y disembunyikan (di panel sempit angkanya bertumpuk dengan label).
+  const { domain } = getTrendDomain(trend.points);
+  const change = trendSummary(trend.points);
+  if (!trend.useChart) {
+    return (
+      <>
+        {change && <p className="dash-meta dash-trend-note">{change}</p>}
+        <ul className="dash-list">
+          {trend.points.map(point => (
+            <li key={point.name} className="dash-row">
+              <span className="dash-row-title">{point.name}</span>
+              <span className="dash-number">{point.ips.toFixed(2)}</span>
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+  return (
+    <>
+      {change && <p className="dash-meta dash-trend-note">{change}</p>}
+      <div className="dash-chart" role="img" aria-label={`Grafik IPS per semester: ${summaryText}`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={trend.points} margin={{ top: 24, right: 22, bottom: 0, left: 22 }}>
+            <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+            <XAxis dataKey="label" axisLine={false} tickLine={false} interval={0} tick={{ fill: 'var(--text-muted)', fontSize: 13 }} />
+            <YAxis hide domain={domain} />
+            <Tooltip
+              cursor={{ stroke: 'var(--chart-grid)' }}
+              formatter={value => [Number(value).toFixed(2), 'IPS']}
+              contentStyle={{ background: 'var(--surface-solid)', border: '1px solid var(--border-color)', borderRadius: 8, fontSize: 14 }}
+              labelStyle={{ color: 'var(--text-main)', fontWeight: 600 }}
+              itemStyle={{ color: 'var(--primary-fg)' }}
+            />
+            <Line
+              type="linear"
+              dataKey="ips"
+              stroke="var(--primary-fg)"
+              strokeWidth={2}
+              dot={{ r: 4, fill: 'var(--primary-fg)', stroke: 'var(--surface-solid)', strokeWidth: 2 }}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+            >
+              <LabelList dataKey="ips" position="top" offset={10} formatter={value => Number(value).toFixed(2)} fill="var(--text-main)" fontSize={14} fontWeight={600} />
+            </Line>
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <table className="dash-sr-only">
+        <caption>IPS per semester</caption>
+        <thead><tr><th>Semester</th><th>IPS</th></tr></thead>
+        <tbody>
+          {trend.points.map(point => (
+            <tr key={point.name}><td>{point.name}</td><td>{point.ips.toFixed(2)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function ActiveCourses({ courses, hasCurrentSemester }) {
+  if (courses.length === 0) {
+    return (
+      <EmptyState
+        text={hasCurrentSemester ? 'Belum ada mata kuliah di semester aktif.' : 'Belum ada semester aktif.'}
+        action={{ to: '/semesters', label: hasCurrentSemester ? 'Tambah mata kuliah' : 'Atur semester' }}
+      />
+    );
+  }
+  const totalSks = courses.reduce((sum, course) => sum + (course.sks ?? 0), 0);
+  const missingSks = courses.filter(course => course.sks === null).length;
+  const hiddenCount = Math.max(0, courses.length - DASH_COURSE_LIMIT);
+  return (
+    <>
+      <ul className="dash-list">
+        {courses.slice(0, DASH_COURSE_LIMIT).map(course => (
+          <li key={course.key} className="dash-row">
+            <span className="dash-row-title">{course.name}</span>
+            <span className="dash-number">{course.sks !== null ? `${course.sks} SKS` : 'SKS belum diisi'}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="dash-meta dash-total">
+        Total {totalSks} SKS{missingSks > 0 ? `, ${missingSks} belum diisi` : ''}
+        {hiddenCount > 0 && ` · ${hiddenCount} mata kuliah lainnya`}
+      </p>
+    </>
+  );
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const { semesters, tasks, academicPhase, hasPromptedDocs, setHasPromptedDocs, nextSemesterDate, semesterProfile, userName } = useAppContext();
   const [showDocPopup, setShowDocPopup] = useState(false);
   const [missingPhaseDocs, setMissingPhaseDocs] = useState([]);
-  
+  const now = useMinuteClock();
+
   const isHoliday = academicPhase === 'libur';
 
   useEffect(() => {
@@ -20,7 +336,7 @@ export default function Dashboard() {
     let rawDocs = currentSem.documents || [];
     if (rawDocs.length === 0 && currentSem.originalFile) rawDocs = [{ type: currentSem.documentType || 'Dokumen Semester' }];
     const currentDocsStr = rawDocs.map(d => (d.type || '').toLowerCase());
-    
+
     let missing = [];
     if (academicPhase === 'krs' && !currentDocsStr.some(d => d.includes('krs'))) missing.push('KRS');
     if (academicPhase === 'kuliah' && !currentDocsStr.some(d => d.includes('mingguan'))) missing.push('Jadwal Kuliah Mingguan');
@@ -34,320 +350,111 @@ export default function Dashboard() {
     }
   }, [academicPhase, semesters, hasPromptedDocs, setHasPromptedDocs]);
 
-  // Compute dynamic stats
-  const totalSks = semesters.reduce((acc, sem) => acc + (sem.courses ? sem.courses.length * 3 : 0), 0);
-  const validGpaSemesters = semesters.filter(sem => parseFloat(sem.gpa || 0) > 0);
-  const avgGpa = validGpaSemesters.length > 0 
-    ? (validGpaSemesters.reduce((acc, sem) => acc + parseFloat(sem.gpa || 0), 0) / validGpaSemesters.length).toFixed(2)
-    : '0.00';
-  
-  const pendingTasks = tasks.filter(t => !t.done && t.type === 'task');
-  
-  // Get active semester courses
-  const activeSemesters = semesters.filter(s => s.status === 'current');
-  let activeCourses = [];
-  activeSemesters.forEach(s => {
-    activeCourses = [...activeCourses, ...(s.courses || [])];
+  const stats = useMemo(() => computeAcademicStats(semesters), [semesters]);
+  const taskSummary = useMemo(() => summarizeTasks(tasks, now), [tasks, now]);
+  const trend = useMemo(() => getTrendData(semesters), [semesters]);
+  const activeCourses = useMemo(() => listActiveCourses(semesters), [semesters]);
+  const rail = useMemo(() => buildScheduleRail(activeCourses.map(item => item.course), now), [activeCourses, now]);
+  const hasCurrentSemester = Array.isArray(semesters) && semesters.some(s => s && s.status === 'current');
+
+  const daysUntil = isHoliday ? daysUntilDate(nextSemesterDate, now) : null;
+
+  const phaseView = getPhaseView(academicPhase, semesterProfile, daysUntil);
+  const nowLabel = formatClock(rail.nowMinutes);
+  // Tanggal ada di header pada layar lebar; di HP header tidak memuatnya, jadi sapaan menampilkannya (lihat dashboard.css).
+  const todayLabel = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  // Dari semua tugas aktif (summarizeTasks hanya memuat lima item pertama dengan tugas terlambat lebih dulu).
+  const nearestTask = useMemo(() => pickNearestDeadline(tasks, now), [tasks, now]);
+  const focus = getFocusState({
+    rail,
+    isHoliday,
+    hasCurrentSemester,
+    courseCount: activeCourses.length,
+    nextTask: nearestTask
+      ? { title: nearestTask.title, whenLabel: nearestTask.isToday ? 'hari ini' : formatShortDate(nearestTask.deadline) }
+      : null,
+    holidayText: phaseView.text,
+    holidayAction: phaseView.action ?? null,
   });
 
-  // Calculate days until next semester if on holiday
-  let daysUntil = null;
-  if (isHoliday && nextSemesterDate) {
-    const nextDate = new Date(nextSemesterDate);
-    const today = new Date();
-    const diffTime = nextDate - today;
-    if (diffTime > 0) {
-      daysUntil = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    }
-  }
-
-  // Trend Data for Recharts
-  const trendData = semesters
-    .filter(s => s.gpa > 0)
-    .sort((a, b) => a.id - b.id)
-    .map(s => ({ name: s.name, gpa: parseFloat(s.gpa) }));
-
-  // Today's Schedule
-  const daysMap = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const todayName = daysMap[new Date().getDay()];
-  const todaysClasses = activeCourses
-    .filter(c => typeof c === 'object' && c.day === todayName)
-    .sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
+  const taskCountText = `${taskSummary.activeCount} aktif${taskSummary.overdueCount > 0 ? `, ${taskSummary.overdueCount} terlambat` : ''}.`;
 
   return (
-    <div className="dashboard-container">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '1.5rem' }}>
+    <>
+    <div className="dash">
+      <header className="dash-header">
         <div>
-          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', margin: 0 }}>
-            <span style={{ background: 'linear-gradient(135deg, #0f172a, #3b82f6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontWeight: 800, paddingBottom: '0.2rem' }}>
-              Halo, {userName}!
-            </span> 
-            <span className="wave-emoji" style={{ animation: 'wave 2.5s infinite', display: 'inline-block', transformOrigin: '70% 70%' }}>👋</span>
-          </h1>
-          <p className="page-subtitle" style={{ marginTop: '0.4rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-            Semoga harimu menyenangkan. Ini ringkasan akademismu.
-          </p>
-        </div>
-      </div>
-
-      <div className="dashboard-stats-grid">
-        {/* STAT 1 */}
-        <div className="stat-card premium-blue">
-          <div className="stat-icon-wrapper">
-            <BookOpen size={28} />
-          </div>
-          <div className="stat-content">
-            <p className="stat-label">Total SKS Kumulatif</p>
-            <h3 className="stat-value">{totalSks}</h3>
-          </div>
-          <div className="stat-decoration"><Sparkles size={120} /></div>
-        </div>
-        
-        {/* STAT 2 */}
-        <div className="stat-card premium-emerald">
-          <div className="stat-icon-wrapper">
-            <TrendingUp size={28} />
-          </div>
-          <div className="stat-content">
-            <p className="stat-label">Rata-Rata IPK</p>
-            <h3 className="stat-value">{avgGpa}</h3>
-          </div>
-          <div className="stat-decoration"><CheckCircle size={120} /></div>
-        </div>
-
-        {/* STAT 3 */}
-        <div className="stat-card premium-amber">
-          <div className="stat-icon-wrapper">
-            <AlertCircle size={28} />
-          </div>
-          <div className="stat-content">
-            <p className="stat-label">Tugas Menunggu</p>
-            <h3 className="stat-value">{pendingTasks.length} <span style={{ fontSize: '1rem', fontWeight: 500, opacity: 0.9 }}>Tugas</span></h3>
-          </div>
-          <div className="stat-decoration"><Clock size={120} /></div>
-        </div>
-      </div>
-
-      {academicPhase === 'libur' && (
-        <div className="holiday-banner">
-          <div className="holiday-content">
-            <h2 className="holiday-title">
-              <span className="palm-emoji">🏖️</span> Selamat Liburan Semester!
-            </h2>
-            <p className="holiday-text">
-              Waktunya <i>healing</i> dan merebahkan diri sejenak sebelum Semester {parseInt(semesterProfile) + 1} memanggil.
+          <h1 className="dash-title">Halo, <span className="dash-name">{userName}</span></h1>
+          <p className="dash-meta dash-today">{todayLabel}</p>
+          {/* Saat libur, kartu fokus sudah menyatakan hal yang sama. */}
+          {focus.kind !== 'libur' && (
+            <p className="dash-meta">
+              <span className={`dash-strong dash-tone-${phaseView.tone} dash-phase-label`}>{phaseView.label}</span>
+              {' '}{phaseView.text}
+              {phaseView.action && <> <Link to={phaseView.action.to} className="dash-inline-link">{phaseView.action.label}</Link></>}
             </p>
-          </div>
-          {daysUntil !== null && (
-            <div className="countdown-box">
-              <div className="countdown-number pulse-anim">{daysUntil}</div>
-              <div className="countdown-label">HARI LAGI</div>
-            </div>
           )}
         </div>
-      )}
-
-      {academicPhase === 'krs' && (
-        <div className="holiday-banner" style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }}>
-          <div className="holiday-content">
-            <h2 className="holiday-title">
-              📝 Awal Semester & Masa KRS
-            </h2>
-            <p className="holiday-text">
-              Semester {semesterProfile} telah tiba! Jangan lupa unggah <strong>KRS dan Jadwal Mingguan</strong>-mu.
-            </p>
-          </div>
-          <Link to="/semesters" className="countdown-box" style={{ background: 'rgba(255,255,255,0.2)', color: 'white', border: '1px solid rgba(255,255,255,0.4)', textDecoration: 'none' }}>
-            <div className="countdown-number" style={{ fontSize: '1rem', marginTop: '4px' }}>Ke Semesters <ChevronRight size={16} /></div>
-          </Link>
+        <div className="dash-actions" role="group" aria-label="Aksi cepat">
+          <Link to="/ai-scanner" className="dash-action dash-action--primary"><ScanLine size={18} className="dash-scan-icon" aria-hidden="true" /> Scan dokumen</Link>
+          <Link to="/tasks" className="dash-action"><Plus size={18} className="dash-plus-icon" aria-hidden="true" /> Tambah tugas</Link>
         </div>
-      )}
+      </header>
 
-      {academicPhase === 'uts' && (
-        <div className="holiday-banner" style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' }}>
-          <div className="holiday-content">
-            <h2 className="holiday-title">
-              ✍️ Masa Ujian Tengah Semester
-            </h2>
-            <p className="holiday-text">
-              Tetap semangat belajar! Pastikan jadwal <strong>KRU UTS</strong>-mu sudah ada di sistem.
-            </p>
-          </div>
-        </div>
-      )}
+      <div className="dash-grid">
+        <FocusCard focus={focus} />
 
-      {academicPhase === 'uas' && (
-        <div className="holiday-banner" style={{ background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' }}>
-          <div className="holiday-content">
-            <h2 className="holiday-title">
-              🎓 Masa Ujian Akhir Semester
-            </h2>
-            <p className="holiday-text">
-              Satu langkah lagi menuju akhir semester. Yuk siapkan jadwal <strong>KRU UAS</strong>-mu!
-            </p>
+        <section className="dash-panel dash-panel--tasks" aria-labelledby="dash-tasks-title">
+          <div className="dash-panel-head">
+            <h2 id="dash-tasks-title" className="dash-panel-title">Tugas terdekat</h2>
+            <PanelLink to="/tasks">Semua tugas</PanelLink>
           </div>
-        </div>
-      )}
+          {taskSummary.activeCount > 0 && (
+            <p className={`dash-meta dash-task-count${taskSummary.overdueCount > 0 ? ' dash-tone-danger' : ''}`}>{taskCountText}</p>
+          )}
+          <TaskList summary={taskSummary} />
+        </section>
 
-      {academicPhase === 'khs' && (
-        <div className="holiday-banner" style={{ background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' }}>
-          <div className="holiday-content">
-            <h2 className="holiday-title">
-              📊 Akhir Semester (Pasca UAS)
-            </h2>
-            <p className="holiday-text">
-              UAS telah usai! Apakah kamu ada libur (Ganjil/Genap)? Pastikan tanggal liburmu sudah diatur di kalender profil.
-            </p>
-          </div>
-        </div>
-      )}
+        {/* Tanpa kelas hari ini, kartu fokus sudah menjelaskannya: panel kosong tidak ditampilkan. */}
+        {rail.items.length > 0 && (
+          <section className="dash-panel dash-panel--schedule" aria-labelledby="dash-schedule-title">
+            <div className="dash-panel-head">
+              <h2 id="dash-schedule-title" className="dash-panel-title">Jadwal hari ini</h2>
+              <PanelLink to="/timetable">Lihat jadwal</PanelLink>
+            </div>
+            <ScheduleRail rail={rail} nowLabel={nowLabel} isHoliday={isHoliday} hasCurrentSemester={hasCurrentSemester} />
+          </section>
+        )}
 
-      <div className="dashboard-main-grid">
-        {/* Kolom Kiri: Matkul Semester Aktif */}
-        <div className="dashboard-card matkul-card">
-          <div className="card-header">
-            <h3 className="card-title">
-              <BookOpen size={20} style={{ color: '#3b82f6' }} /> Mata Kuliah Semester Ini
-            </h3>
-            <Link to="/semesters" className="card-link">
-              Kelola <ChevronRight size={16} />
-            </Link>
-          </div>
-          
-          <div className="card-body">
-            {isHoliday ? (
-              <div className="empty-state-holiday">
-                <div className="emoji-float">🌴</div>
-                <h4>Kampus Kosong!</h4>
-                <p>Tidak ada jadwal kelas. Nikmati waktu luang Anda dengan maksimal!</p>
-              </div>
-            ) : activeSemesters.length === 0 ? (
-              <div className="empty-state-generic">
-                <BookOpen size={40} style={{ opacity: 0.5, marginBottom: '1rem' }} />
-                <p>Belum ada semester yang di-set aktif.</p>
-              </div>
-            ) : (
-              <div className="course-list">
-                {activeCourses.length === 0 && <p style={{ color: 'var(--text-muted)' }}>Belum ada mata kuliah di semester aktif.</p>}
-                {activeCourses.map((course, idx) => (
-                  <div key={idx} className="course-item">
-                    <div className="course-dot"></div>
-                    <span className="course-name">{typeof course === 'string' ? course : course.name}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <SummaryPanel stats={stats} />
 
-        {/* Kolom Kanan: Tugas Terdekat */}
-        <div className="dashboard-card tugas-card">
-          <div className="card-header">
-            <h3 className="card-title">
-              <CalIcon size={20} style={{ color: '#f59e0b' }} /> Daftar Tugas Harian
-            </h3>
-            <Link to="/tasks" className="card-link">
-              Lihat Semua <ChevronRight size={16} />
-            </Link>
+        <section className="dash-panel dash-panel--trend" aria-labelledby="dash-trend-title">
+          <div className="dash-panel-head">
+            <h2 id="dash-trend-title" className="dash-panel-title">Perkembangan IPS</h2>
+            <PanelLink to="/semesters">Semester</PanelLink>
           </div>
-          
-          <div className="card-body">
-            {pendingTasks.length === 0 ? (
-              <div className="empty-state-success">
-                <div className="success-icon-bg"><CheckCircle size={32} /></div>
-                <h4>Luar Biasa! 🎉</h4>
-                <p>Tidak ada tugas yang menumpuk. Anda bisa bernapas lega.</p>
-              </div>
-            ) : (
-              <div className="task-list">
-                {pendingTasks.slice(0, 4).map(task => (
-                  <div key={task.id} className="task-item">
-                    <div className="task-info">
-                      <h5 className="task-title">{task.title}</h5>
-                      <span className="task-course">{task.course || 'Umum'}</span>
-                    </div>
-                    {task.deadline && (
-                      <div className="task-deadline">
-                        <Clock size={12} />
-                        <span>{new Date(task.deadline).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}</span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+          <TrendPanel trend={trend} />
+        </section>
+
+        <section className="dash-panel dash-panel--courses" aria-labelledby="dash-courses-title">
+          <div className="dash-panel-head">
+            <h2 id="dash-courses-title" className="dash-panel-title">Mata kuliah semester ini</h2>
+            <PanelLink to="/semesters">Kelola</PanelLink>
           </div>
-        </div>
+          <ActiveCourses courses={activeCourses} hasCurrentSemester={hasCurrentSemester} />
+        </section>
       </div>
+    </div>
 
-      <div className="dashboard-main-grid" style={{ marginTop: '1.5rem', gridTemplateColumns: '2fr 1fr' }}>
-        {/* Grafik Tren Akademik */}
-        <div className="dashboard-card" style={{ padding: '1.5rem' }}>
-          <div className="card-header">
-            <h3 className="card-title">
-              <BarChart2 size={20} style={{ color: '#8b5cf6' }} /> Tren Indeks Prestasi (IPS)
-            </h3>
-          </div>
-          <div className="card-body" style={{ height: '250px', marginTop: '1rem' }}>
-            {trendData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={trendData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: 'var(--text-muted)', fontSize: 12}} />
-                  <YAxis domain={[0, 4]} axisLine={false} tickLine={false} tick={{fill: 'var(--text-muted)', fontSize: 12}} />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}
-                  />
-                  <Line type="monotone" dataKey="gpa" stroke="#8b5cf6" strokeWidth={3} dot={{ r: 4, fill: '#8b5cf6', strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 6 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}>
-                Belum ada data nilai IPS yang diisi.
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Jadwal Hari Ini */}
-        <div className="dashboard-card" style={{ padding: '1.5rem' }}>
-          <div className="card-header">
-            <h3 className="card-title">
-              <Clock size={20} style={{ color: '#10b981' }} /> Jadwal Hari Ini ({todayName})
-            </h3>
-            <Link to="/timetable" className="card-link">
-              Lihat <ChevronRight size={16} />
-            </Link>
-          </div>
-          <div className="card-body" style={{ marginTop: '1rem' }}>
-            {todaysClasses.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                {todaysClasses.map((cls, idx) => (
-                  <div key={idx} style={{ padding: '0.75rem', background: 'rgba(16, 185, 129, 0.1)', borderRadius: '8px', borderLeft: '4px solid #10b981' }}>
-                    <h4 style={{ margin: '0 0 0.25rem 0', color: 'var(--text-main)', fontSize: '0.95rem' }}>{cls.name}</h4>
-                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Clock size={12}/> {cls.timeStart} - {cls.timeEnd} {cls.room && `| ${cls.room}`}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '2rem 0', color: 'var(--text-muted)' }}>
-                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>☕</div>
-                Tidak ada kelas hari ini. Waktunya nugas atau istirahat!
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-      
+    {/* Di luar .dash: container-type membuat .dash menjadi containing block bagi anak position: fixed, sehingga dialog salah tempat. */}
       <ConfirmDialog
         isOpen={showDocPopup}
         title="Dokumen Wajib Belum Lengkap"
         message={`Anda sudah memasuki masa ${
-          academicPhase === 'krs' ? 'KRS' : 
-          academicPhase === 'uts' ? 'UTS' : 
-          academicPhase === 'uas' ? 'UAS' : 
+          academicPhase === 'krs' ? 'KRS' :
+          academicPhase === 'uts' ? 'UTS' :
+          academicPhase === 'uas' ? 'UAS' :
           academicPhase === 'khs' ? 'KHS' : 'Perkuliahan'
         }, namun sistem belum menemukan dokumen: ${missingPhaseDocs.join(', ')}. Mau unggah sekarang agar fitur otomatis bisa bekerja?`}
         icon={Calendar}
@@ -363,6 +470,6 @@ export default function Dashboard() {
           setShowDocPopup(false);
         }}
       />
-    </div>
+    </>
   );
 }

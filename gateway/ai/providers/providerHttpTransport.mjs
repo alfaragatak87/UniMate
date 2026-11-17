@@ -4,7 +4,11 @@ import { ProviderAdapterError } from './providerAdapterSupport.mjs';
 const ALLOWED_HOSTS = Object.freeze(new Set([
   'api.openai.com',
   'generativelanguage.googleapis.com',
+  'integrate.api.nvidia.com',
 ]));
+
+// GET hanya untuk daftar model (Test koneksi yang dijalankan pengguna); request AI tetap POST.
+const ALLOWED_METHODS = Object.freeze(new Set(['POST', 'GET']));
 
 function assertRequestOptions(options) {
   if (options === null || typeof options !== 'object' || Array.isArray(options)) {
@@ -29,7 +33,11 @@ function assertRequestOptions(options) {
   if (!Number.isInteger(options.timeoutMs) || options.timeoutMs < 1_000 || options.timeoutMs > 120_000) {
     throw new ProviderAdapterError(AI_PROVIDER_ERROR_CODES.INVALID_REQUEST);
   }
-  return parsed.href;
+  const method = options.method ?? 'POST';
+  if (!ALLOWED_METHODS.has(method) || (method === 'GET' && options.body !== undefined)) {
+    throw new ProviderAdapterError(AI_PROVIDER_ERROR_CODES.INVALID_REQUEST);
+  }
+  return Object.freeze({ url: parsed.href, method });
 }
 
 async function readBody(response, maxResponseBytes) {
@@ -78,7 +86,7 @@ export function createProviderHttpTransport(options = {}) {
 
   return Object.freeze({
     async send(requestOptions) {
-      const url = assertRequestOptions(requestOptions);
+      const { url, method } = assertRequestOptions(requestOptions);
       const controller = new AbortController();
       let timedOut = false;
       const onAbort = () => controller.abort();
@@ -90,9 +98,9 @@ export function createProviderHttpTransport(options = {}) {
       }, requestOptions.timeoutMs);
       try {
         const response = await fetchFn(url, {
-          method: 'POST',
+          method,
           headers: requestOptions.headers,
-          body: JSON.stringify(requestOptions.body),
+          body: method === 'GET' ? undefined : JSON.stringify(requestOptions.body),
           redirect: 'error',
           cache: 'no-store',
           signal: controller.signal,

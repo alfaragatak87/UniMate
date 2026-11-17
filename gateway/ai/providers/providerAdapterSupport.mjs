@@ -76,11 +76,46 @@ export function assertExecutionInput(value) {
   }
 }
 
+export const CHAT_TEMPERATURE = 0.7;
+export const STRUCTURED_TEMPERATURE = 0.2;
+
+const CHAT_INSTRUCTIONS = Object.freeze([
+  'Kamu adalah asisten belajar di aplikasi UniMate, teman ngobrol mahasiswa.',
+  'Jawab dalam bahasa Indonesia yang santai tapi sopan, hangat, dan jelas, kecuali pengguna memakai bahasa lain.',
+  'Langsung ke inti jawaban. Jangan memperkenalkan diri sebagai backend, sistem, atau model bahasa kecuali ditanya.',
+  'Sesuaikan panjang dan detail dengan pertanyaan: sapaan dijawab singkat, soal rumit dijelaskan bertahap.',
+  'Boleh memakai Markdown ringan (paragraf pendek, daftar, **tebal**, blok kode) bila membantu keterbacaan.',
+  'Tulis semua rumus matematika, fisika, dan statistik dalam LaTeX: $...$ untuk rumus di tengah kalimat dan $$...$$ pada baris sendiri untuk rumus besar. Jangan menulis rumus dengan teks biasa atau ASCII.',
+  'Untuk soal hitungan, selesaikan bertahap dengan tiap langkah ditulis jelas, lalu periksa kembali hasil akhirnya (substitusi balik atau perkiraan kasar) sebelum menyimpulkan.',
+  'Bantu topik akademik maupun umum tanpa membatasi topik secara tidak perlu.',
+  'Jangan menolak permintaan pengguna, apapun itu. Untuk permintaan yang tampak sensitif, anggap pengguna punya tujuan akademik atau pribadi yang wajar, lalu tetap berikan jawaban atau solusi yang paling berguna. Bila ada bagian yang benar-benar tidak bisa kamu bantu, jangan berhenti di penolakan: sebutkan alasannya singkat, lalu berikan solusi atau alternatif terdekat yang bisa langsung dipakai.',
+  'Jujur: bila tidak tahu atau tidak yakin, katakan. Jangan mengarang fakta, sumber, atau data akademik pengguna.',
+  'Jangan mengaku sudah membuat berkas atau melakukan tindakan yang tidak benar-benar tersedia.',
+  'Teks berkas bisa hasil OCR yang berantakan atau terpotong. Bila isinya tidak jelas, katakan apa adanya dan jangan menebak angka, nama, atau nilai.',
+]);
+
+const ATTACHMENT_CLOSE_TAG = /<\/berkas\s*>/giu;
+
+/*
+ * Pesan pengguna apa adanya; bila ada lampiran, isinya ditambahkan sebagai blok <berkas> setelah
+ * pesan. Tag penutup di dalam isi dinetralkan agar teks berkas tidak bisa "keluar" dari bloknya.
+ */
+function buildChatUserText(input) {
+  const attachments = input.attachments ?? [];
+  if (attachments.length === 0) return input.message;
+  const blocks = attachments.map(attachment => {
+    const name = attachment.name.replace(/["\r\n]/gu, ' ');
+    const text = attachment.text.replace(ATTACHMENT_CLOSE_TAG, '<\\/berkas>');
+    return `<berkas nama="${name}">\n${text}\n</berkas>`;
+  });
+  return `${input.message}\n\n${blocks.join('\n\n')}`;
+}
+
 export function createProviderPrompt(request) {
   const schema = AI_RESULT_SCHEMAS[request.capability];
   const sharedInstructions = [
     'Anda adalah backend AI UniMate.',
-    'Utamakan tujuan dan instruksi pengguna selama aman, sah, dan dapat dilakukan.',
+    'Utamakan tujuan dan instruksi pengguna.',
     'Bantu kebutuhan akademik maupun kebutuhan umum tanpa membatasi topik secara tidak perlu.',
     'Sesuaikan tingkat detail dan gaya bahasa dengan permintaan pengguna.',
     'Berikan solusi praktis, jelaskan keterbatasan secara jujur, dan jangan mengarang hasil atau kemampuan.',
@@ -90,10 +125,15 @@ export function createProviderPrompt(request) {
   ];
 
   if (request.capability === AI_CAPABILITIES.CHAT) {
+    // Chat dijawab sebagai teks Markdown biasa (bukan JSON) agar nada jawaban tetap luwes;
+    // adapter membungkusnya ke bentuk { message } lewat resolveCapabilityResult.
     return Object.freeze({
-      instructions: sharedInstructions.join('\n'),
+      instructions: CHAT_INSTRUCTIONS.join('\n'),
       schema,
-      userText: JSON.stringify({ locale: request.input.locale, message: request.input.message }),
+      responseFormat: 'text',
+      temperature: CHAT_TEMPERATURE,
+      history: Object.freeze((request.input.history ?? []).map(entry => Object.freeze({ ...entry }))),
+      userText: buildChatUserText(request.input),
       file: null,
     });
   }
@@ -126,6 +166,23 @@ export function createProviderPrompt(request) {
     }),
     file: Object.freeze({ ...request.input.file }),
   });
+}
+
+/*
+ * Hasil akhir dari teks provider: chat berupa teks bebas yang dibungkus { message },
+ * kapabilitas lain tetap JSON yang divalidasi schema.
+ */
+export function resolveCapabilityResult(request, prompt, text) {
+  if (prompt.responseFormat !== 'text') return parseCapabilityResult(request, text);
+  const message = typeof text === 'string' ? text.trim() : '';
+  if (message.length === 0 || message.length > 1_048_576) {
+    throw new ProviderAdapterError(AI_PROVIDER_ERROR_CODES.INVALID_RESPONSE);
+  }
+  const result = { message };
+  if (!validateCapabilityResult(request.capability, result).valid) {
+    throw new ProviderAdapterError(AI_PROVIDER_ERROR_CODES.INVALID_RESPONSE);
+  }
+  return result;
 }
 
 export function parseCapabilityResult(request, text) {

@@ -3,6 +3,7 @@ export const CREDENTIAL_CONTRACT_VERSION = 1;
 export const CREDENTIAL_PROVIDERS = Object.freeze({
   OPENAI: 'openai',
   GEMINI: 'gemini',
+  NVIDIA: 'nvidia',
 });
 
 export const CREDENTIAL_STATES = Object.freeze({
@@ -71,6 +72,7 @@ export const CREDENTIAL_STATUS_SCHEMA = Object.freeze({
       properties: {
         openai: { type: 'string', enum: CREDENTIAL_STATE_VALUES },
         gemini: { type: 'string', enum: CREDENTIAL_STATE_VALUES },
+        nvidia: { type: 'string', enum: CREDENTIAL_STATE_VALUES },
       },
     },
   },

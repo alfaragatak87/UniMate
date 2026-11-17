@@ -327,7 +327,7 @@ export async function createPortableRestorePlan(serialized, storage, options = {
         plan.entities.tasks.push({ id: bTask.id, title: bTask.title, status: 'unchanged', reason: 'Tugas identik.' });
         plan.summary.toSkip += 1;
       } else {
-        plan.entities.tasks.push({ id: bTask.id, title: bTask.title, status: 'conflict', reason: 'Status/deadline tugas berbeda dengan data lokal.' });
+        plan.entities.tasks.push({ id: bTask.id, title: bTask.title, status: 'conflict', reason: 'Data tugas atau versi berkasnya berbeda dengan data lokal.' });
         plan.summary.conflicts += 1;
       }
     } else if (matchByTitle) {

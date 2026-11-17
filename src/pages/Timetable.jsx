@@ -41,28 +41,34 @@ export default function Timetable() {
     : ['Senin', 'Selasa', 'Rabu', 'Kamis'];
   const days = hasSaturdayCourse ? [...baseDays, 'Sabtu'] : baseDays;
 
-  // Ekspansi item jadwal: mendukung seluruh sesi (teori & praktikum) dari course.schedules
+  // Ekspansi item jadwal: hanya mendukung sesi yang memiliki hari valid (teori/praktikum atau single session)
   const timetableSessions = allCourses.flatMap((course, cIdx) => {
     if (Array.isArray(course.schedules) && course.schedules.length > 0) {
-      return course.schedules.map((sched, sIdx) => ({
+      const validSchedules = course.schedules.filter(sched => sched && sched.day && sched.day.trim());
+      if (validSchedules.length > 0) {
+        return validSchedules.map((sched, sIdx) => ({
+          ...course,
+          parentCourse: course,
+          day: sched.day,
+          timeStart: sched.timeStart || course.timeStart || '',
+          timeEnd: sched.timeEnd || course.timeEnd || '',
+          room: sched.room || course.room || '',
+          lecturer: sched.lecturer || course.lecturer || '',
+          class: sched.class || course.class || '',
+          sessionLabel: sched.label || (validSchedules.length > 1 ? (sIdx === 0 ? 'Teori' : 'Praktikum') : null),
+          _sessionKey: `${course.id || course.code || cIdx}_sched_${sIdx}`,
+        }));
+      }
+    }
+    if (course.day && typeof course.day === 'string' && course.day.trim()) {
+      return [{
         ...course,
         parentCourse: course,
-        day: sched.day || course.day,
-        timeStart: sched.timeStart || course.timeStart,
-        timeEnd: sched.timeEnd || course.timeEnd,
-        room: sched.room || course.room,
-        lecturer: sched.lecturer || course.lecturer,
-        class: sched.class || course.class,
-        sessionLabel: sched.label || (course.schedules.length > 1 ? (sIdx === 0 ? 'Teori' : 'Praktikum') : null),
-        _sessionKey: `${course.id || course.code || cIdx}_sched_${sIdx}`,
-      }));
+        sessionLabel: null,
+        _sessionKey: `${course.id || course.code || cIdx}_single`,
+      }];
     }
-    return [{
-      ...course,
-      parentCourse: course,
-      sessionLabel: null,
-      _sessionKey: `${course.id || course.code || cIdx}_single`,
-    }];
+    return [];
   });
   
   // Mapping hari ke sesi perkuliahan
@@ -73,9 +79,19 @@ export default function Timetable() {
     return acc;
   }, {});
 
-  const unmappedCourses = timetableSessions.filter(
-    s => !s.day || !days.some(d => s.day.trim().toLowerCase().includes(d.toLowerCase()))
-  );
+  // Kelas yang harinya terisi tetapi tidak cocok dengan hari seminggu (misal typo OCR)
+  const unrecognizedDayCourses = allCourses.filter(course => {
+    const d = course.day && typeof course.day === 'string' ? course.day.trim() : '';
+    if (!d) return false;
+    return !days.some(day => d.toLowerCase().includes(day.toLowerCase()));
+  });
+
+  // Kelas yang belum memiliki jadwal (hari kosong dan belum ada entri schedules)
+  const unscheduledCourses = allCourses.filter(course => {
+    const hasSchedules = Array.isArray(course.schedules) && course.schedules.some(s => s && s.day && s.day.trim());
+    const hasDay = Boolean(course.day && typeof course.day === 'string' && course.day.trim());
+    return !hasSchedules && !hasDay;
+  });
 
   const handleExportPDF = () => {
     const element = document.getElementById('timetable-content');
@@ -130,7 +146,9 @@ export default function Timetable() {
               <p style={{ color: 'var(--text-secondary)' }}>
                 {isHoliday 
                   ? 'Nikmati waktu libur Anda! Tidak ada kelas saat ini.' 
-                  : `Jadwal kelas aktif untuk ${currentSemester ? currentSemester.name : 'Semester Saat Ini'}. (Total: ${allCourses.length} mata kuliah • ${timetableSessions.length} sesi pertemuan)`
+                  : timetableSessions.length > 0
+                    ? `Jadwal kelas aktif untuk ${currentSemester ? currentSemester.name : 'Semester Saat Ini'}. (Total: ${allCourses.length} mata kuliah • ${timetableSessions.length} sesi pertemuan terjadwal)`
+                    : `Jadwal kelas aktif untuk ${currentSemester ? currentSemester.name : 'Semester Saat Ini'}. (Total: ${allCourses.length} mata kuliah • Belum ada jadwal kelas yang diatur)`
                 }
               </p>
             </div>
@@ -306,20 +324,51 @@ export default function Timetable() {
       </div>
       )}
       
-      {!isPrintMode && !isHoliday && unmappedCourses.length > 0 && (
+      {!isPrintMode && !isHoliday && unrecognizedDayCourses.length > 0 && (
         <div style={{ marginTop: '2rem', padding: '1.5rem', backgroundColor: '#fffbeb', borderRadius: '12px', border: '1px solid #fde68a' }}>
-          <h3 style={{ margin: '0 0 1rem 0', color: '#d97706', fontSize: '1.1rem' }}>⚠️ Ada kelas yang harinya tidak dikenali AI:</h3>
+          <h3 style={{ margin: '0 0 1rem 0', color: '#d97706', fontSize: '1.1rem' }}>⚠️ Ada kelas yang harinya tidak dikenali:</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
-            {unmappedCourses.map((course, idx) => (
+            {unrecognizedDayCourses.map((course, idx) => (
               <div key={idx} style={{ backgroundColor: '#fff', padding: '1rem', borderRadius: '8px', border: '1px solid #fef3c7' }}>
                 <strong style={{ display: 'block', marginBottom: '0.5rem' }}>{course.name}</strong>
-                <span style={{ fontSize: '0.85rem', color: '#6b7280' }}>Hari terdeteksi: {course.day || 'Kosong'}</span>
+                <span style={{ fontSize: '0.85rem', color: '#6b7280' }}>Hari terdeteksi: {course.day}</span>
               </div>
             ))}
           </div>
           <p style={{ fontSize: '0.85rem', color: '#b45309', marginTop: '1rem', marginBottom: 0 }}>
-            Tips: Pastikan teks nama hari di gambar jadwal Anda terlihat jelas (Senin, Selasa, dsb).
+            Tips: Pastikan nama hari ditulis sesuai standar (Senin, Selasa, Rabu, Kamis, Jumat, atau Sabtu).
           </p>
+        </div>
+      )}
+
+      {!isPrintMode && !isHoliday && unscheduledCourses.length > 0 && (
+        <div style={{ marginTop: '2rem', padding: '1.25rem 1.5rem', backgroundColor: '#f8fafc', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              📋 Mata Kuliah Belum Terjadwal ({unscheduledCourses.length})
+            </h3>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Klik mata kuliah di halaman Semesters untuk mengisi jadwal, atau scan screenshot jadwal SIAKAD
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+            {unscheduledCourses.map((course, idx) => (
+              <span
+                key={course.id || idx}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--bg-color)',
+                  border: '1px solid var(--border-color)',
+                  fontSize: '0.82rem',
+                  color: 'var(--text-main)',
+                  fontWeight: 500,
+                }}
+              >
+                {course.code ? `[${course.code}] ` : ''}{course.name}
+              </span>
+            ))}
+          </div>
         </div>
       )}
       

@@ -1,4 +1,7 @@
+const path = require('node:path');
+
 const { createCredentialService } = require('./credentialService.cjs');
+const { createEnvCredentialSource } = require('./envCredentialSource.cjs');
 const { createEncryptedCredentialFileStore } = require('./encryptedFileStore.cjs');
 const { resolveCredentialPaths } = require('./credentialPaths.cjs');
 const { createSafeStorageAdapter } = require('./safeStorageAdapter.cjs');
@@ -29,7 +32,12 @@ function createElectronCredentialRuntime(options = {}) {
     isAppReady: () => app.isReady(),
   });
   const fileStore = createEncryptedCredentialFileStore({ filePath: paths.filePath });
-  const service = createCredentialService({ fileStore, encryptionAdapter, now });
+  // .env hanya untuk development: aplikasi terpasang (isPackaged) tidak pernah membacanya.
+  const isDevelopment = app.isPackaged === false && typeof app.getAppPath === 'function';
+  const fallbackCredentialSource = isDevelopment
+    ? createEnvCredentialSource({ filePath: path.join(app.getAppPath(), '.env'), enabled: true })
+    : null;
+  const service = createCredentialService({ fileStore, encryptionAdapter, now, fallbackCredentialSource });
 
   return Object.freeze({ service });
 }

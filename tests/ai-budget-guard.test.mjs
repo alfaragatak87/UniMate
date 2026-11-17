@@ -82,12 +82,19 @@ function cancelledResponse(request) {
 test('katalog model backend memakai allowlist Free Tier dan harga berversi', () => {
   assert.deepEqual(AI_BACKEND_MODELS, {
     gemini: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
+    nvidia: ['nvidia-nim-chat'],
     openai: [],
   });
   assert.equal(AI_MODEL_CATALOG[AI_DEFAULT_MODEL_ID].provider, AI_PROVIDERS.GEMINI);
   assert.equal(AI_MODEL_CATALOG[AI_DEFAULT_MODEL_ID].selectable, true);
   assert.equal(AI_MODEL_CATALOG['gpt-6-luna'].selectable, false);
   for (const model of Object.values(AI_MODEL_CATALOG)) {
+    // NVIDIA NIM hanya lewat kuota gratis (free_only) tanpa harga USD resmi: tidak boleh punya harga karangan.
+    if (model.provider === AI_PROVIDERS.NVIDIA) {
+      assert.equal(model.accessMode, 'free_only');
+      assert.equal(model.pricingSource, null);
+      continue;
+    }
     assert.match(model.pricingSource, /^https:\/\//u);
     assert.ok(model.pricingMicrousdPerMillionTokens.input > 0);
     assert.ok(model.pricingMicrousdPerMillionTokens.output > 0);

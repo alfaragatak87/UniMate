@@ -98,7 +98,7 @@ export function resolveAIScannerSemesterById(semesters, semesterId) {
   if (!Array.isArray(semesters) || !validSemesterId(semesterId)) {
     throw new AIScannerTargetError('invalid_target');
   }
-  const semesterIndex = semesters.findIndex(semester => Object.is(semester?.id, semesterId));
+  const semesterIndex = semesters.findIndex(semester => Object.is(semester?.id, semesterId) || String(semester?.id) === String(semesterId));
   if (semesterIndex < 0) throw new AIScannerTargetError('target_not_found');
   return Object.freeze({ semesterIndex, semester: semesters[semesterIndex] });
 }

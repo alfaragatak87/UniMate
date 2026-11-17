@@ -89,7 +89,7 @@ export async function withAcademicImportLock(options = {}, callback) {
 /**
  * Ringkasan rencana komit untuk dialog konfirmasi manual pengguna
  */
-export function createAcademicImportCommitSummary(plan, targetSemester, actionOverrides = {}) {
+export function createAcademicImportCommitSummary(plan, targetSemester, actionOverrides = {}, options = {}) {
   let addCount = 0;
   let overwriteCount = 0;
   let keepCount = 0;
@@ -120,6 +120,28 @@ export function createAcademicImportCommitSummary(plan, targetSemester, actionOv
     }
   }
 
+  // Deteksi konflik dokumen jika slot dokumen tujuan sudah memiliki berkas berbeda
+  const attachment = options?.documentAttachment;
+  let existingDocumentToReplace = null;
+  if (attachment && typeof attachment === 'object' && attachment.binaryRef) {
+    const existingDocs = Array.isArray(targetSemester?.documents) ? targetSemester.documents : [];
+    const searchKeyword = plan?.isKrs ? 'krs' : (plan?.isKhs ? 'khs' : 'dokumen');
+    const existingDoc = existingDocs.find(d => d && d.type && d.type.toLowerCase().includes(searchKeyword));
+    if (existingDoc && existingDoc.binaryRef) {
+      const isSameFile = (existingDoc.binaryRef.id && attachment.binaryRef.id && existingDoc.binaryRef.id === attachment.binaryRef.id)
+        || (existingDoc.name && attachment.name && existingDoc.name === attachment.name);
+      if (!isSameFile) {
+        existingDocumentToReplace = {
+          name: existingDoc.name || existingDoc.type || 'Dokumen Sebelumnya',
+          type: existingDoc.type || (plan?.isKrs ? 'Dokumen KRS' : 'Dokumen KHS'),
+          binaryId: existingDoc.binaryRef.id,
+        };
+      }
+    }
+  }
+
+  const documentSlotType = plan?.isKrs ? 'Dokumen KRS' : (plan?.isKhs ? 'Dokumen KHS' : 'Dokumen Semester');
+
   return Object.freeze({
     targetSemesterName: targetSemester?.name || `Semester ${targetSemester?.id || ''}`,
     targetSemesterId: targetSemester?.id,
@@ -132,6 +154,9 @@ export function createAcademicImportCommitSummary(plan, targetSemester, actionOv
     hasIdentityMismatch: Boolean(plan?.hasIdentityMismatch),
     hasConflicts: (plan?.conflictCount || 0) > 0,
     totalPlannedActions: addCount + overwriteCount,
+    documentSlotType,
+    existingDocumentToReplace,
+    hasDocumentConflict: Boolean(existingDocumentToReplace),
   });
 }
 
@@ -809,6 +834,36 @@ export function applyAcademicImportPlan(plan, currentSemester, options = {}) {
   }
 
   deepClonedSemester.courses = finalCourses;
+
+  // Tautkan berkas lampiran fisik (misal PDF KRS/KHS asli) ke slot dokumen semester
+  if (options.documentAttachment && typeof options.documentAttachment === 'object' && options.documentAttachment.binaryRef) {
+    const attachment = options.documentAttachment;
+    const existingDocs = Array.isArray(deepClonedSemester.documents) ? [...deepClonedSemester.documents] : [];
+    const docType = attachment.type || (plan.isKrs ? 'Dokumen KRS' : (plan.isKhs ? 'Dokumen KHS' : 'Dokumen Semester'));
+    const searchKeyword = plan.isKrs ? 'krs' : (plan.isKhs ? 'khs' : docType.toLowerCase());
+
+    const docIdx = existingDocs.findIndex(d => d && d.type && d.type.toLowerCase().includes(searchKeyword));
+    if (docIdx >= 0) {
+      const existingDoc = existingDocs[docIdx];
+      const isDifferent = existingDoc && existingDoc.binaryRef && (
+        (existingDoc.binaryRef.id && attachment.binaryRef.id && existingDoc.binaryRef.id !== attachment.binaryRef.id) ||
+        (existingDoc.name && attachment.name && existingDoc.name !== attachment.name)
+      );
+      if (isDifferent && options.allowDocumentReplacement !== true) {
+        throw new AcademicImportPlanError(
+          'document_replacement_unconfirmed',
+          `Slot ${docType} sudah memiliki berkas berbeda (${existingDoc.name || existingDoc.type}). Persetujuan eksplisit diperlukan untuk menggantikan berkas lama.`
+        );
+      }
+      existingDocs[docIdx] = attachment;
+    } else {
+      existingDocs.push(attachment);
+    }
+
+    deepClonedSemester.documents = existingDocs;
+    deepClonedSemester.originalFile = attachment.binaryRef;
+    deepClonedSemester.documentType = docType;
+  }
 
   return Object.freeze({
     ok: true,

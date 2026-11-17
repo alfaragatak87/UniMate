@@ -1,0 +1,448 @@
+/*
+ * Halaman Pengaturan: navigasi kategori di kiri (di layar sempit menjadi baris chip yang bisa digulung),
+ * satu panel kategori tampil sekaligus. Seluruh kelas berawalan .settings- dan warna hanya lewat token.
+ */
+
+.settings {
+  --settings-radius: 12px;
+  --settings-hit: 2.75rem; /* 44px */
+  color: var(--text-main);
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+/* ------------------------------------------------------------ navigasi kategori */
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  position: sticky;
+  top: 6.5rem; /* di bawah bilah atas yang melayang */
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--settings-hit);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.settings-nav-item:hover {
+  background: var(--hover-bg);
+}
+
+.settings-nav-item[aria-current='page'] {
+  background: var(--primary-bg);
+  border-color: var(--primary-fg);
+  color: var(--primary-fg);
+}
+
+.settings-nav-icon {
+  flex-shrink: 0;
+}
+
+.settings-nav-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-nav-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.settings-nav-hint {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.settings-nav-item[aria-current='page'] .settings-nav-hint {
+  color: inherit;
+  opacity: 0.85;
+}
+
+/* ------------------------------------------------------------ panel dan kartu */
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.settings-panel-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.settings-card {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--settings-radius);
+  background: var(--card-bg);
+}
+
+.settings-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.settings-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.settings-card-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.settings-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.settings-hint--danger {
+  color: var(--danger-fg);
+}
+
+.settings-notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* ------------------------------------------------------------ isian dan tombol */
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.settings-row .form-input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.settings .btn {
+  min-height: var(--settings-hit);
+  white-space: nowrap;
+}
+
+.settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.settings-fields .form-group {
+  margin: 0;
+}
+
+.settings-field-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+
+/* ------------------------------------------------------------ daftar penyedia */
+.settings-providers {
+  display: flex;
+  flex-direction: column;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.settings-provider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 0.9rem;
+}
+
+.settings-provider + .settings-provider {
+  border-top: 1px solid var(--border-color);
+}
+
+.settings-provider-name {
+  flex: 1 1 auto;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.settings-provider-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.settings-badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--accent-neutral-bg);
+  color: var(--accent-neutral-fg);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.settings-badge--ok {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.settings-badge--bad {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+/* ------------------------------------------------------------ angka ringkas dan rincian */
+.settings-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.settings-stat {
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  background: var(--bg-color);
+}
+
+.settings-stat dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.settings-stat dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-advanced {
+  border: 1px solid var(--border-color);
+  border-radius: var(--settings-radius);
+  background: var(--card-bg);
+}
+
+.settings-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--settings-hit);
+  padding: 0.5rem 1.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-advanced-body {
+  padding: 0 1.5rem 1.25rem;
+}
+
+.settings-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.4rem 1rem;
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+}
+
+.settings-facts dt {
+  color: var(--text-muted);
+}
+
+.settings-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-subsection {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.settings-models {
+  max-height: 12rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.settings-models li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+}
+
+.settings-models li + li {
+  border-top: 1px solid var(--border-color);
+}
+
+.settings-models code {
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------ saklar */
+.settings-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.settings-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 3rem;
+  height: 1.75rem;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border-color);
+  cursor: pointer;
+  appearance: none;
+  transition: background-color 0.2s ease;
+}
+
+.settings-switch::after {
+  content: '';
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s ease;
+}
+
+.settings-switch:checked {
+  background: var(--primary-solid);
+}
+
+.settings-switch:checked::after {
+  transform: translateX(1.25rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-switch,
+  .settings-switch::after,
+  .settings-nav-item {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------ layar sempit */
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .settings-nav {
+    position: static;
+    flex-direction: row;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    scrollbar-width: thin;
+  }
+
+  .settings-nav-item {
+    flex: 0 0 auto;
+    border-color: var(--border-color);
+    border-radius: 999px;
+  }
+
+  .settings-nav-hint {
+    display: none;
+  }
+
+  .settings-card {
+    padding: 1rem;
+  }
+
+  .settings-advanced > summary {
+    padding: 0.5rem 1rem;
+  }
+
+  .settings-advanced-body {
+    padding: 0 1rem 1rem;
+  }
+
+  .settings-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+
+  .settings-facts dd {
+    margin-bottom: 0.5rem;
+  }
+}

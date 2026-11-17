@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { Key, Save, Database, GitBranch } from 'lucide-react';
+import { Sparkles, SlidersHorizontal, Save, Database, GitBranch, Sun, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import DataBackup from '../components/DataBackup';
+import AIUsagePanel from '../components/AIUsagePanel';
+import ConfirmDialog from '../components/ConfirmDialog';
+import PrivacyPolicyBody from '../components/PrivacyPolicyBody';
+import { PRIVACY_POLICY_TITLE } from '../content/privacyPolicy';
+import { readPrivacyConsent, revokePrivacyConsent } from '../services/privacyConsent';
 import { credentialClient } from '../services/credentialClient';
 import {
   aiBudgetClient,
@@ -17,11 +22,159 @@ import {
 import { aiPreferenceClient } from '../services/aiPreferenceClient';
 import { AI_DEFAULT_PREFERENCES } from '../../shared/ai/preferenceTransportContracts.mjs';
 import { getAIModel, listAIModels } from '../../shared/ai/modelCatalog.mjs';
+import { aiProviderSettingsClient } from '../services/aiProviderSettingsClient';
+import { isDesktopAIAvailable } from '../services/aiClient';
+import {
+  detectCredentialProvider,
+  normalizeCredentialInput,
+} from '../../shared/credentials/providerDetection.mjs';
+import './settings.css';
 
 const CREDENTIAL_PROVIDERS = Object.freeze([
-  Object.freeze({ id: 'openai', label: 'OpenAI (opsi masa depan)' }),
-  Object.freeze({ id: 'gemini', label: 'Gemini' }),
+  Object.freeze({ id: 'nvidia', label: 'NVIDIA NIM', inactive: false }),
+  Object.freeze({ id: 'gemini', label: 'Gemini', inactive: false }),
+  Object.freeze({ id: 'openai', label: 'OpenAI', inactive: true }),
 ]);
+
+// Status kunci tanpa pernah menampilkan nilainya.
+const CREDENTIAL_STATE_LABELS = Object.freeze({
+  configured: 'Terisi',
+  missing: 'Kosong',
+  corrupt: 'Gagal (penyimpanan rusak)',
+  unavailable: 'Gagal (SafeStorage tidak tersedia)',
+});
+
+function credentialStateLabel(state) {
+  return CREDENTIAL_STATE_LABELS[state] ?? 'Tidak tersedia';
+}
+
+function credentialStateTone(state) {
+  if (state === 'configured') return ' settings-badge--ok';
+  if (state === 'corrupt' || state === 'unavailable') return ' settings-badge--bad';
+  return '';
+}
+
+function providerLabel(id) {
+  return CREDENTIAL_PROVIDERS.find(provider => provider.id === id)?.label ?? 'Provider';
+}
+
+function NvidiaModelSettings({ service, credentialConfigured }) {
+  const [status, setStatus] = useState(null);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!service.isAvailable()) return undefined;
+    service.getStatus().then(value => {
+      if (!active) return;
+      setStatus(value);
+      setDraft(value.nvidiaModel);
+    }).catch(() => {
+      if (active) setStatus(null);
+    });
+    return () => { active = false; };
+  }, [service]);
+
+  const saveModel = async (value = draft) => {
+    setSaving(true);
+    try {
+      const next = await service.updateNvidiaModel(value);
+      setStatus(next);
+      setDraft(next.nvidiaModel);
+      toast.success('ID model NVIDIA disimpan.');
+    } catch (error) {
+      toast.error(error?.message || 'ID model NVIDIA tidak dapat disimpan.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Satu-satunya pemanggilan jaringan di bagian ini, dan hanya terjadi saat tombol diklik.
+  const runConnectionTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const models = await service.testConnection('nvidia');
+      setTestResult({ ok: true, models });
+    } catch (error) {
+      setTestResult({ ok: false, message: error?.message || 'Test koneksi gagal.' });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  if (!service.isAvailable()) return null;
+  const draftChanged = status !== null && draft.trim() !== status.nvidiaModel;
+
+  return (
+    <div className="settings-subsection">
+      <h4 className="settings-card-title">Model NVIDIA</h4>
+      <p className="settings-card-desc">
+        Ganti hanya bila kamu tahu ID model yang ingin dipakai. Bawaan: {status?.defaultNvidiaModel ?? '-'}
+        {status?.storage === 'corrupt' ? ' · File pengaturan rusak, memakai bawaan.' : ''}
+      </p>
+      <label className="form-group" style={{ margin: '0.75rem 0 0' }}>
+        <span className="settings-field-label">ID model NVIDIA yang dipakai</span>
+        <input
+          type="text"
+          className="form-input"
+          spellCheck={false}
+          autoComplete="off"
+          value={draft}
+          placeholder={status?.defaultNvidiaModel ?? 'nvidia/nama-model'}
+          onChange={event => setDraft(event.target.value)}
+          disabled={saving || status === null}
+        />
+      </label>
+      <div className="settings-actions">
+        <button className="btn btn-primary" disabled={saving || !draftChanged} onClick={() => saveModel()}>
+          {saving ? 'Menyimpan...' : 'Simpan ID model'}
+        </button>
+        <button className="btn btn-outline" disabled={testing} onClick={runConnectionTest}>
+          {testing ? 'Menguji...' : 'Test koneksi'}
+        </button>
+      </div>
+      {!credentialConfigured && (
+        <p className="settings-hint">
+          Kunci NVIDIA di SafeStorage masih kosong. Saat development, Test koneksi memakai NVIDIA_API_KEY dari .env bila ada.
+        </p>
+      )}
+      {testResult?.ok === false && (
+        <p role="alert" className="settings-hint settings-hint--danger">
+          {testResult.message}
+        </p>
+      )}
+      {testResult?.ok === true && (
+        <div>
+          <p className="settings-hint">
+            Koneksi berhasil. {testResult.models.length} model tersedia untuk kunci ini.
+            {status && !testResult.models.includes(status.nvidiaModel)
+              ? ' ID model yang sedang dipakai tidak ada di daftar.'
+              : ''}
+          </p>
+          <ul className="settings-models">
+            {testResult.models.map(modelId => (
+              <li key={modelId}>
+                <code>{modelId}</code>
+                <button
+                  className="btn btn-outline"
+                  style={{ flexShrink: 0, padding: '0.25rem 0.6rem', fontSize: '0.8rem' }}
+                  disabled={saving || modelId === status?.nvidiaModel}
+                  onClick={() => saveModel(modelId)}
+                >
+                  {modelId === status?.nvidiaModel ? 'Dipakai' : 'Pakai'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const AI_PREFERENCE_MODELS = listAIModels({ capability: 'chat' });
 
@@ -30,6 +183,8 @@ export function CredentialSettingsSection({
   budgetService = aiBudgetClient,
   runtimeService = aiRuntimeStatusClient,
   preferenceService = aiPreferenceClient,
+  providerSettingsService = aiProviderSettingsClient,
+  desktopAIAvailable = isDesktopAIAvailable(),
 }) {
   const [credentialStatus, setCredentialStatus] = useState(null);
   const [budgetStatus, setBudgetStatus] = useState(null);
@@ -37,7 +192,9 @@ export function CredentialSettingsSection({
   const [runtimeReadState, setRuntimeReadState] = useState(AI_RUNTIME_READ_STATES.LOADING);
   const [preferenceStatus, setPreferenceStatus] = useState(null);
   const [preferenceDraft, setPreferenceDraft] = useState(AI_DEFAULT_PREFERENCES);
-  const [drafts, setDrafts] = useState({ openai: '', gemini: '' });
+  // Satu kolom kunci untuk semua penyedia; penyedia dikenali dari awalan kunci.
+  const [keyDraft, setKeyDraft] = useState('');
+  const [manualProvider, setManualProvider] = useState('nvidia');
   const [budgetDraft, setBudgetDraft] = useState({ daily: '', monthly: '' });
   const [pendingProvider, setPendingProvider] = useState(null);
   const [budgetPending, setBudgetPending] = useState(false);
@@ -45,9 +202,14 @@ export function CredentialSettingsSection({
   const credentialMutationsAvailable = client.canMutate();
   const budgetMutationsAvailable = budgetService.canMutate();
 
-  const clearDraft = (provider) => {
-    setDrafts(current => ({ ...current, [provider]: '' }));
+  const clearDraft = () => {
+    setKeyDraft('');
   };
+
+  const detectedProvider = detectCredentialProvider(keyDraft);
+  const targetProviderId = detectedProvider ?? manualProvider;
+  const targetProvider = CREDENTIAL_PROVIDERS.find(provider => provider.id === targetProviderId);
+  const keyEntered = normalizeCredentialInput(keyDraft).length > 0;
 
   const loadCredentialStatus = async () => {
     try {
@@ -75,6 +237,15 @@ export function CredentialSettingsSection({
     }
   };
 
+  // Hanya memuat ulang angka pemakaian; pilihan preferensi yang belum disimpan tidak ikut tertimpa.
+  const refreshUsage = async () => {
+    try {
+      setPreferenceStatus(await preferenceService.getStatus());
+    } catch {
+      // Status lama dipertahankan bila pembacaan gagal.
+    }
+  };
+
   useEffect(() => {
     let active = true;
     void Promise.allSettled([
@@ -97,9 +268,10 @@ export function CredentialSettingsSection({
     return () => { active = false; };
   }, [budgetService, client, preferenceService, runtimeService]);
 
-  const submitCredential = async (provider) => {
-    const value = drafts[provider];
-    if (!client.canMutate(provider) || value.length === 0) return;
+  const submitCredential = async () => {
+    const provider = targetProviderId;
+    const value = normalizeCredentialInput(keyDraft);
+    if (targetProvider?.inactive || !client.canMutate(provider) || value.length === 0) return;
     const configured = credentialStatus?.providers?.[provider] === 'configured';
     setPendingProvider(provider);
     try {
@@ -108,12 +280,12 @@ export function CredentialSettingsSection({
         configured ? client.configurationModes.REPLACE : client.configurationModes.CREATE,
         value,
       );
-      toast.success(`Credential ${provider === 'openai' ? 'OpenAI' : 'Gemini'} berhasil diproses.`);
+      toast.success(`Kunci ${providerLabel(provider)} berhasil diproses.`);
       await loadCredentialStatus();
     } catch {
       toast.error('Credential tidak dapat diproses. Tidak ada nilai yang ditampilkan kembali.');
     } finally {
-      clearDraft(provider);
+      clearDraft();
       setPendingProvider(null);
     }
   };
@@ -123,12 +295,12 @@ export function CredentialSettingsSection({
     setPendingProvider(provider);
     try {
       await client.remove(provider);
-      toast.success(`Credential ${provider === 'openai' ? 'OpenAI' : 'Gemini'} berhasil diproses.`);
+      toast.success(`Kunci ${providerLabel(provider)} berhasil dihapus.`);
       await loadCredentialStatus();
     } catch {
       toast.error('Credential tidak dapat dihapus.');
     } finally {
-      clearDraft(provider);
+      clearDraft();
       setPendingProvider(null);
     }
   };
@@ -184,37 +356,131 @@ export function CredentialSettingsSection({
   const partialModels = runtimeStatus?.models?.partiallyVerified
     ?.map(modelId => getAIModel(modelId)?.label ?? modelId)
     .join(', ') || 'tidak ada';
+  const nvidiaConfigured = credentialStatus?.providers?.nvidia === 'configured';
+  const budgetReady = Boolean(budgetStatus?.configured);
 
   return (
-    <div id="section-ai" className="glass-card" tabIndex="-1" style={{ padding: '1.5rem', border: '1px solid var(--border-color)', outline: 'none' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
-        <Key size={20} style={{ color: '#8b5cf6' }} />
-        <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Status AI Aman</h3>
-      </div>
-      <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-        Credential hanya dikelola backend Electron dan tidak dapat dibaca kembali. Legacy Gemini key browser tidak dibaca maupun diubah.
-      </p>
-      <div style={{ display: 'grid', gap: '0.5rem', marginBottom: '1rem', padding: '0.75rem', borderRadius: '8px', backgroundColor: 'var(--bg-color)', fontSize: '0.85rem' }}>
-        <div><strong>Target utama:</strong> Electron packaged Windows</div>
-        <div><strong>Profil penyimpanan:</strong> profil Electron yang sama pada setiap restart</div>
-        <div><strong>Gateway:</strong> {gatewayState} · <strong>AI production:</strong> {productionState}</div>
-        <div><strong>Routing:</strong> Gemini utama · tanpa fallback otomatis ke OpenAI</div>
-        <div><strong>Model aktif:</strong> {availableModels}</div>
-        <div><strong>Belum dapat dipilih:</strong> {partialModels}</div>
-      </div>
-      {!credentialMutationsAvailable && (
-        <p style={{ margin: '0 0 1rem 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-          Konfigurasi credential production tetap dinonaktifkan dan memerlukan persetujuan aktivasi backend terpisah.
+    <>
+      {!desktopAIAvailable && (
+        <p role="note" className="settings-notice">
+          Kamu membuka versi Web/PWA. AI Chat, AI Scanner online, dan pengaturan kunci hanya tersedia di aplikasi desktop UniMate, karena kunci disimpan dan dipakai oleh backend Electron. Fitur lain tetap berjalan normal.
         </p>
       )}
-      <div style={{ marginBottom: '1rem', padding: '1rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-color)' }}>
-        <h4 style={{ margin: '0 0 0.5rem 0' }}>Preferensi Smart Multi-AI</h4>
-        <p style={{ margin: '0 0 0.75rem 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-          Preferensi ini tidak menyimpan prompt, dokumen, credential, atau persetujuan pengiriman data.
-        </p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.75rem' }}>
-          <label className="form-group" style={{ margin: 0 }}>
-            <span>Mode default</span>
+
+      <section className="settings-card" aria-labelledby="settings-key-title">
+        <div className="settings-card-head">
+          <div>
+            <h3 className="settings-card-title" id="settings-key-title">API key</h3>
+            <p className="settings-card-desc">
+              Tempel satu kunci saja. UniMate mengenali penyedianya dari awalan kunci tanpa menghubungi internet.
+              Kunci disimpan terenkripsi di perangkat (SafeStorage) dan tidak pernah ditampilkan kembali.
+            </p>
+          </div>
+        </div>
+        {!credentialMutationsAvailable && (
+          <p className="settings-hint">
+            Konfigurasi credential production tetap dinonaktifkan dan memerlukan persetujuan aktivasi backend terpisah.
+          </p>
+        )}
+        <div className="settings-row">
+          <input
+            type="password"
+            autoComplete="off"
+            className="form-input"
+            aria-label="API key"
+            placeholder="Tempel API key di sini"
+            value={keyDraft}
+            disabled={!credentialMutationsAvailable || pendingProvider !== null}
+            onChange={event => setKeyDraft(event.target.value)}
+          />
+          <button
+            className="btn btn-primary"
+            disabled={
+              !keyEntered
+              || !targetProvider
+              || targetProvider.inactive
+              || !client.canMutate(targetProviderId)
+              || pendingProvider !== null
+            }
+            onClick={submitCredential}
+          >
+            {credentialStatus?.providers?.[targetProviderId] === 'configured'
+              ? `Ganti kunci ${targetProvider?.label ?? ''}`.trim()
+              : `Simpan ke ${targetProvider?.label ?? 'penyedia'}`}
+          </button>
+          <button className="btn btn-outline" disabled={pendingProvider !== null || !keyEntered} onClick={clearDraft}>
+            Batal
+          </button>
+        </div>
+        {keyEntered && (
+          <p role="status" className="settings-hint">
+            {detectedProvider
+              ? (targetProvider?.inactive
+                ? `Terdeteksi: ${targetProvider.label}. Slot ini belum aktif, jadi kunci tidak dapat disimpan.`
+                : `Terdeteksi: ${targetProvider?.label}. Kunci akan disimpan ke slot ini.`)
+              : 'Penyedia tidak dikenali dari awalan kunci. Pilih penyedianya secara manual:'}
+          </p>
+        )}
+        {keyEntered && !detectedProvider && (
+          <label className="form-group" style={{ margin: '0.5rem 0 0' }}>
+            <span className="settings-field-label">Penyedia</span>
+            <select
+              className="form-input"
+              aria-label="Penyedia kunci"
+              value={manualProvider}
+              onChange={event => setManualProvider(event.target.value)}
+            >
+              {CREDENTIAL_PROVIDERS.filter(provider => !provider.inactive).map(provider => (
+                <option key={provider.id} value={provider.id}>{provider.label}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <ul className="settings-providers" aria-label="Status kunci per penyedia">
+          {CREDENTIAL_PROVIDERS.map(provider => {
+            const state = credentialStatus?.providers?.[provider.id] || 'tidak tersedia';
+            const configured = state === 'configured';
+            const pending = pendingProvider === provider.id;
+            const providerMutationAvailable = client.canMutate(provider.id);
+            return (
+              <li key={provider.id} className="settings-provider">
+                <span className="settings-provider-name">{provider.label}</span>
+                {provider.inactive
+                  ? <span className="settings-badge">belum aktif</span>
+                  : <span className={`settings-badge${credentialStateTone(state)}`}>{credentialStateLabel(state)}</span>}
+                {!provider.inactive && (
+                  <button
+                    className="btn btn-outline"
+                    aria-label={`Hapus kunci ${provider.label}`}
+                    disabled={!providerMutationAvailable || pending || !configured}
+                    onClick={() => removeCredential(provider.id)}
+                  >
+                    Hapus kunci
+                  </button>
+                )}
+                {provider.inactive && (
+                  <p className="settings-provider-note">
+                    Slot OpenAI disiapkan, tetapi belum aktif: kunci belum dapat disimpan dan tidak dipakai untuk permintaan.
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-model-title">
+        <div className="settings-card-head">
+          <div>
+            <h3 className="settings-card-title" id="settings-model-title">Model dan pemakaian</h3>
+            <p className="settings-card-desc">
+              Preferensi ini tidak menyimpan prompt, dokumen, credential, atau persetujuan pengiriman data.
+            </p>
+          </div>
+        </div>
+        <div className="settings-fields">
+          <label className="form-group">
+            <span className="settings-field-label">Mode default</span>
             <select
               className="form-input"
               value={preferenceDraft.mode}
@@ -224,8 +490,8 @@ export function CredentialSettingsSection({
               <option value="manual">Manual — Pilih sendiri</option>
             </select>
           </label>
-          <label className="form-group" style={{ margin: 0 }}>
-            <span>Kebutuhan default</span>
+          <label className="form-group">
+            <span className="settings-field-label">Kebutuhan default</span>
             <select
               className="form-input"
               value={preferenceDraft.complexity}
@@ -236,8 +502,8 @@ export function CredentialSettingsSection({
               <option value="heavy">Berat</option>
             </select>
           </label>
-          <label className="form-group" style={{ margin: 0 }}>
-            <span>Model default</span>
+          <label className="form-group">
+            <span className="settings-field-label">Model default</span>
             <select
               className="form-input"
               value={preferenceDraft.modelId}
@@ -251,77 +517,52 @@ export function CredentialSettingsSection({
             </select>
           </label>
         </div>
-        <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.75rem', fontSize: '0.85rem' }}>
+        <label className="settings-check">
           <input type="checkbox" checked={preferenceDraft.preferFreeTier} disabled readOnly />
           Gunakan hanya model Free Tier yang diizinkan backend
         </label>
-        <p style={{ margin: '0.75rem 0', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-          <strong>Kuota lokal:</strong>{' '}
-          {preferenceStatus?.quota
-            ? `${preferenceStatus.quota.locallyObserved.requestsToday}/${preferenceStatus.quota.limits.requestsPerDay} request hari ini (bukan kuota Google real-time)`
-            : 'belum tersedia'}
-        </p>
+        <div className="settings-subsection">
+          <AIUsagePanel status={preferenceStatus} onRefresh={refreshUsage} />
+        </div>
         {preferenceStatus?.storage === 'corrupt' && (
-          <p style={{ margin: '0 0 0.75rem 0', color: '#b45309', fontSize: '0.8rem' }}>
+          <p className="settings-hint settings-hint--danger">
             File preferensi terdeteksi rusak dan tidak akan ditimpa otomatis.
           </p>
         )}
-        <button
-          className="btn btn-primary"
-          disabled={preferencePending || preferenceStatus?.storage === 'corrupt'}
-          onClick={submitPreferences}
-        >
-          {preferencePending ? 'Menyimpan...' : 'Simpan Preferensi AI'}
-        </button>
-      </div>
-      <div style={{ display: 'grid', gap: '0.75rem' }}>
-        {CREDENTIAL_PROVIDERS.map(provider => {
-          const state = credentialStatus?.providers?.[provider.id] || 'tidak tersedia';
-          const configured = state === 'configured';
-          const pending = pendingProvider === provider.id;
-          const providerMutationAvailable = client.canMutate(provider.id);
-          return (
-            <div key={provider.id} style={{ padding: '0.75rem', borderRadius: '8px', backgroundColor: 'var(--bg-color)' }}>
-              <div style={{ marginBottom: '0.6rem', color: 'var(--text-main)', fontSize: '0.9rem' }}>
-                <strong>{provider.label}</strong>: {state}
-              </div>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  className="form-input"
-                  aria-label={`Credential ${provider.label}`}
-                  placeholder={configured ? `Ganti credential ${provider.label}` : `Tambah credential ${provider.label}`}
-                  value={drafts[provider.id]}
-                  disabled={!providerMutationAvailable || pending}
-                  onChange={event => setDrafts(current => ({ ...current, [provider.id]: event.target.value }))}
-                  style={{ flex: '1 1 260px' }}
-                />
-                <button className="btn btn-primary" disabled={!providerMutationAvailable || pending || drafts[provider.id].length === 0} onClick={() => submitCredential(provider.id)}>
-                  {configured ? 'Ganti' : 'Tambah'}
-                </button>
-                <button className="btn btn-outline" disabled={pending || drafts[provider.id].length === 0} onClick={() => clearDraft(provider.id)}>
-                  Batal
-                </button>
-                <button className="btn btn-outline" disabled={!providerMutationAvailable || pending || !configured} onClick={() => removeCredential(provider.id)}>
-                  Hapus
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
-        <h4 style={{ margin: '0 0 0.5rem 0' }}>Batas Estimasi Biaya AI</h4>
-        <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-          Budget guard bersifat fail-closed. Estimasi UniMate bersifat konservatif dan bukan jaminan batas tagihan provider.
-        </p>
-        <div style={{ marginBottom: '0.75rem', fontSize: '0.85rem', color: 'var(--text-main)' }}>
-          <strong>Status:</strong> {budgetStatus?.configured ? 'dikonfigurasi' : 'belum dikonfigurasi'} ·{' '}
-          <strong>Harian:</strong> {budgetStatus?.configured ? `${formatAIBudgetMicrousd(budgetStatus.dailyUsedMicrousd)} / ${formatAIBudgetMicrousd(budgetStatus.dailyLimitMicrousd)}` : 'belum tersedia'} ·{' '}
-          <strong>Bulanan:</strong> {budgetStatus?.configured ? `${formatAIBudgetMicrousd(budgetStatus.monthlyUsedMicrousd)} / ${formatAIBudgetMicrousd(budgetStatus.monthlyLimitMicrousd)}` : 'belum tersedia'}
+        <div className="settings-actions">
+          <button
+            className="btn btn-primary"
+            disabled={preferencePending || preferenceStatus?.storage === 'corrupt'}
+            onClick={submitPreferences}
+          >
+            {preferencePending ? 'Menyimpan...' : 'Simpan Preferensi AI'}
+          </button>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-budget-title">
+        <div className="settings-card-head">
+          <div>
+            <h3 className="settings-card-title" id="settings-budget-title">Batas biaya AI</h3>
+            <p className="settings-card-desc">
+              UniMate menolak permintaan bila batas terlewati atau status batas tidak bisa dibaca. Estimasi bersifat konservatif dan bukan jaminan batas tagihan provider.
+            </p>
+          </div>
+          <span className={`settings-badge${budgetReady ? ' settings-badge--ok' : ''}`}>
+            {budgetReady ? 'dikonfigurasi' : 'belum dikonfigurasi'}
+          </span>
+        </div>
+        <dl className="settings-stats">
+          <div className="settings-stat">
+            <dt>Harian</dt>
+            <dd>{budgetReady ? `${formatAIBudgetMicrousd(budgetStatus.dailyUsedMicrousd)} / ${formatAIBudgetMicrousd(budgetStatus.dailyLimitMicrousd)}` : 'belum tersedia'}</dd>
+          </div>
+          <div className="settings-stat">
+            <dt>Bulanan</dt>
+            <dd>{budgetReady ? `${formatAIBudgetMicrousd(budgetStatus.monthlyUsedMicrousd)} / ${formatAIBudgetMicrousd(budgetStatus.monthlyLimitMicrousd)}` : 'belum tersedia'}</dd>
+          </div>
+        </dl>
+        <div className="settings-row">
           <input
             type="number"
             min="0.000001"
@@ -333,7 +574,6 @@ export function CredentialSettingsSection({
             value={budgetDraft.daily}
             disabled={!budgetMutationsAvailable || budgetPending}
             onChange={event => setBudgetDraft(current => ({ ...current, daily: event.target.value }))}
-            style={{ flex: '1 1 220px' }}
           />
           <input
             type="number"
@@ -346,31 +586,71 @@ export function CredentialSettingsSection({
             value={budgetDraft.monthly}
             disabled={!budgetMutationsAvailable || budgetPending}
             onChange={event => setBudgetDraft(current => ({ ...current, monthly: event.target.value }))}
-            style={{ flex: '1 1 220px' }}
           />
           <button
             className="btn btn-primary"
             disabled={!budgetMutationsAvailable || budgetPending || budgetDraft.daily.length === 0 || budgetDraft.monthly.length === 0}
             onClick={submitBudget}
           >
-            {budgetStatus?.configured ? 'Ganti Batas' : 'Simpan Batas'}
+            {budgetReady ? 'Ganti Batas' : 'Simpan Batas'}
           </button>
         </div>
         {!budgetMutationsAvailable && (
-          <p style={{ margin: '0.75rem 0 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+          <p className="settings-hint">
             Perubahan budget production tetap dinonaktifkan sampai aktivasi backend disetujui.
           </p>
         )}
-      </div>
-    </div>
+      </section>
+
+      <details className="settings-advanced">
+        <summary>Lanjutan: status teknis dan model NVIDIA</summary>
+        <div className="settings-advanced-body">
+          <dl className="settings-facts">
+            <dt>Target utama</dt>
+            <dd>Electron packaged Windows</dd>
+            <dt>Penyimpanan</dt>
+            <dd>profil Electron yang sama pada setiap restart</dd>
+            <dt>Layanan AI lokal</dt>
+            <dd>{gatewayState} · AI production: {productionState}</dd>
+            <dt>Routing</dt>
+            <dd>mode otomatis memakai model bawaan · provider lain dipilih manual · tanpa fallback otomatis antar provider</dd>
+            <dt>Model aktif</dt>
+            <dd>{availableModels}</dd>
+            <dt>Belum dapat dipilih</dt>
+            <dd>{partialModels}</dd>
+          </dl>
+          <NvidiaModelSettings service={providerSettingsService} credentialConfigured={nvidiaConfigured} />
+        </div>
+      </details>
+    </>
   );
+}
+
+const SETTINGS_SECTIONS = Object.freeze([
+  Object.freeze({ id: 'ai', label: 'AI', hint: 'Kunci, model, biaya', Icon: Sparkles }),
+  Object.freeze({ id: 'general', label: 'Umum', hint: 'Mode libur', Icon: SlidersHorizontal }),
+  Object.freeze({ id: 'integrations', label: 'Integrasi', hint: 'GitHub', Icon: GitBranch }),
+  Object.freeze({ id: 'data', label: 'Data dan Cadangan', hint: 'Ekspor dan pulihkan', Icon: Database }),
+  Object.freeze({ id: 'privacy', label: 'Privasi', hint: 'Kebijakan dan izin AI', Icon: ShieldCheck }),
+]);
+
+const privacyDateFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short' });
+
+function formatConsentDate(isoString) {
+  const date = new Date(isoString);
+  return Number.isNaN(date.getTime()) ? '-' : privacyDateFormat.format(date);
 }
 
 export default function Settings() {
   const { githubUser, setGithubUser, isHoliday, setIsHoliday } = useAppContext();
   const [githubInputValue, setGithubInputValue] = useState(githubUser);
+  const [activeSection, setActiveSection] = useState('ai');
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const privacyConsent = readPrivacyConsent();
+  const active = SETTINGS_SECTIONS.find(section => section.id === activeSection) ?? SETTINGS_SECTIONS[0];
 
-  const handleSaveGithub = () => {
+  const handleSaveGithub = (event) => {
+    event.preventDefault();
     setGithubUser(githubInputValue);
     toast.success('Username GitHub berhasil disimpan!');
   };
@@ -382,141 +662,144 @@ export default function Settings() {
     toast.success(checked ? 'Mode Libur Diaktifkan!' : 'Mode Libur Dimatikan');
   };
 
-  const scrollToSection = (id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.focus();
-      el.style.transition = 'box-shadow 0.3s ease, border-color 0.3s ease';
-      el.style.boxShadow = '0 0 0 4px rgba(139, 92, 246, 0.3)';
-      el.style.borderColor = 'var(--primary-color)';
-      setTimeout(() => {
-        el.style.boxShadow = '';
-        el.style.borderColor = 'var(--border-color)';
-      }, 1500);
-    }
-  };
-
   return (
-    <div className="page-container">
-      <div className="page-header" style={{ marginBottom: '2rem' }}>
+    <div className="page-container settings">
+      <div className="page-header" style={{ marginBottom: '1.5rem' }}>
         <h1 className="page-title">Pengaturan</h1>
-        <p className="page-subtitle">Sesuaikan konfigurasi AI dan preferensi aplikasi Anda.</p>
+        <p className="page-subtitle">Atur AI, mode libur, integrasi, cadangan data, dan privasi UniMate.</p>
       </div>
 
-      <div className="profile-layout">
-        
-        {/* Sidebar Menu */}
-        <div className="profile-sidebar-sticky">
-          <div className="glass-card" style={{ padding: '1.5rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: '0 0 1rem 0' }}>Menu Pengaturan</h3>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <li 
-                onClick={() => scrollToSection('section-ai')} 
-                style={{ cursor: 'pointer', color: 'var(--text-main)', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.5rem', borderRadius: '8px' }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = 'var(--hover-bg)'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-              ><Key size={18} style={{ color: '#8b5cf6' }}/> Konfigurasi AI</li>
-              
-              <li 
-                onClick={() => scrollToSection('section-holiday')} 
-                style={{ cursor: 'pointer', color: 'var(--text-main)', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.5rem', borderRadius: '8px' }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = 'var(--hover-bg)'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-              ><span style={{ fontSize: '1.1rem' }}>🌴</span> Mode Libur</li>
-              
-              <li 
-                onClick={() => scrollToSection('section-github')} 
-                style={{ cursor: 'pointer', color: 'var(--text-main)', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.5rem', borderRadius: '8px' }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = 'var(--hover-bg)'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-              ><GitBranch size={18} style={{ color: 'var(--text-main)' }}/> Integrasi GitHub</li>
-              
-              <li 
-                onClick={() => scrollToSection('section-backup')} 
-                style={{ cursor: 'pointer', color: 'var(--text-main)', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.5rem', borderRadius: '8px' }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = 'var(--hover-bg)'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-              ><Database size={18} style={{ color: '#10b981' }}/> Pencadangan Data</li>
-            </ul>
-          </div>
-        </div>
-
-        {/* Form Sections */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          
-          {/* Konfigurasi AI */}
-          <CredentialSettingsSection />
-
-          {/* Mode Libur */}
-          <div id="section-holiday" className="glass-card" tabIndex="-1" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1.5rem', border: '1px solid var(--border-color)', outline: 'none', flexWrap: 'wrap', gap: '1rem' }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.25rem' }}>
-                <span style={{ fontSize: '1.2rem' }}>🌴</span>
-                <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Mode Libur Semester</h3>
-              </div>
-              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                Nonaktifkan jadwal kelas harian dan kosongkan area dashboard.
-              </p>
-            </div>
-            <label style={{ position: 'relative', display: 'inline-block', width: '50px', height: '24px', flexShrink: 0 }}>
-              <input type="checkbox" style={{ opacity: 0, width: 0, height: 0 }} 
-                checked={isHoliday}
-                onChange={toggleHolidayMode}
-              />
-              <span style={{ 
-                position: 'absolute', cursor: 'pointer', top: 0, left: 0, right: 0, bottom: 0, 
-                backgroundColor: isHoliday ? '#10b981' : 'var(--border-color)', 
-                transition: '.4s', borderRadius: '34px',
-                display: 'flex', alignItems: 'center'
-              }}>
-                <span style={{
-                  position: 'absolute', height: '18px', width: '18px', left: isHoliday ? '28px' : '4px',
-                  bottom: '3px', backgroundColor: '#fff', transition: '.4s', borderRadius: '50%',
-                  boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
-                }}></span>
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Kategori pengaturan">
+          {SETTINGS_SECTIONS.map(({ id, label, hint, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className="settings-nav-item"
+              aria-current={id === active.id ? 'page' : undefined}
+              onClick={() => setActiveSection(id)}
+            >
+              <Icon size={18} className="settings-nav-icon" aria-hidden="true" />
+              <span className="settings-nav-text">
+                <span className="settings-nav-label">{label}</span>
+                <span className="settings-nav-hint">{hint}</span>
               </span>
-            </label>
-          </div>
+            </button>
+          ))}
+        </nav>
 
-          {/* Konfigurasi GitHub */}
-          <div id="section-github" className="glass-card" tabIndex="-1" style={{ display: 'flex', flexDirection: 'column', padding: '1.5rem', border: '1px solid var(--border-color)', outline: 'none' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
-              <GitBranch size={20} style={{ color: 'var(--text-main)' }} />
-              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Integrasi GitHub</h3>
-            </div>
-            <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              Masukkan username publik GitHub Anda untuk menarik daftar repositori secara instan ke Project Workspace.
-            </p>
-            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <input 
-                type="text" 
-                className="form-input" 
-                placeholder="Username GitHub (misal: octocat)" 
-                value={githubInputValue} 
-                onChange={(e) => setGithubInputValue(e.target.value)} 
-                style={{ flex: '1 1 300px' }}
-              />
-              <button className="btn btn-primary" onClick={handleSaveGithub} style={{ backgroundColor: 'var(--text-main)', color: 'var(--card-bg)', borderColor: 'var(--text-main)', whiteSpace: 'nowrap', flex: '0 0 auto' }}>
-                <Save size={18} /> Simpan User
-              </button>
-            </div>
-          </div>
+        <div className="settings-panel">
+          <h2 className="settings-panel-title">{active.label}</h2>
 
-          {/* Pencadangan Data */}
-          <div id="section-backup" className="glass-card" tabIndex="-1" style={{ display: 'flex', flexDirection: 'column', padding: '1.5rem', border: '1px solid var(--border-color)', outline: 'none' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
-              <Database size={20} style={{ color: '#10b981' }} />
-              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Pencadangan Data</h3>
-            </div>
-            <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              Ekspor seluruh data akademik Anda ke format JSON, atau pulihkan data dari file cadangan sebelumnya.
-            </p>
-            <DataBackup />
-          </div>
+          {active.id === 'ai' && <CredentialSettingsSection />}
 
+          {active.id === 'general' && (
+            <section className="settings-card" aria-labelledby="settings-holiday-title">
+              <div className="settings-toggle">
+                <div>
+                  <h3 className="settings-card-title" id="settings-holiday-title">
+                    <Sun size={18} aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: '0.5rem' }} />
+                    Mode Libur Semester
+                  </h3>
+                  <p className="settings-card-desc">
+                    Menonaktifkan jadwal kelas harian dan mengosongkan area Dashboard. Matikan lagi saat semester baru dimulai.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="settings-switch"
+                  aria-labelledby="settings-holiday-title"
+                  checked={isHoliday}
+                  onChange={toggleHolidayMode}
+                />
+              </div>
+            </section>
+          )}
+
+          {active.id === 'integrations' && (
+            <section className="settings-card" aria-labelledby="settings-github-title">
+              <div className="settings-card-head">
+                <div>
+                  <h3 className="settings-card-title" id="settings-github-title">GitHub</h3>
+                  <p className="settings-card-desc">
+                    Masukkan username publik GitHub untuk menarik daftar repositori ke Project Workspace. Hanya username publik yang dipakai, tanpa token.
+                  </p>
+                </div>
+              </div>
+              <form className="settings-row" onSubmit={handleSaveGithub}>
+                <input
+                  type="text"
+                  className="form-input"
+                  aria-label="Username GitHub"
+                  placeholder="Username GitHub (misal: octocat)"
+                  autoComplete="off"
+                  value={githubInputValue}
+                  onChange={(e) => setGithubInputValue(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary">
+                  <Save size={18} aria-hidden="true" /> Simpan username
+                </button>
+              </form>
+            </section>
+          )}
+
+          {active.id === 'data' && (
+            <section className="settings-card" aria-labelledby="settings-backup-title">
+              <div className="settings-card-head">
+                <div>
+                  <h3 className="settings-card-title" id="settings-backup-title">Pencadangan Data</h3>
+                  <p className="settings-card-desc">
+                    Ekspor seluruh data akademik ke berkas JSON, atau pulihkan dari cadangan sebelumnya.
+                  </p>
+                </div>
+              </div>
+              <DataBackup />
+            </section>
+          )}
+
+          {active.id === 'privacy' && (
+            <section className="settings-card" aria-labelledby="settings-privacy-title">
+              <div className="settings-card-head">
+                <div>
+                  <h3 className="settings-card-title" id="settings-privacy-title">{PRIVACY_POLICY_TITLE}</h3>
+                  <p className="settings-card-desc">
+                    {privacyConsent
+                      ? `Kamu menyetujui kebijakan ini (versi ${privacyConsent.version}) pada ${formatConsentDate(privacyConsent.acceptedAt)}.`
+                      : 'Belum ada persetujuan tercatat.'}
+                  </p>
+                </div>
+                <span className="settings-badge settings-badge--ok">Disetujui</span>
+              </div>
+              <PrivacyPolicyBody />
+              <div className="settings-actions">
+                <button type="button" className="btn btn-outline" onClick={() => setRevokeOpen(true)}>
+                  Cabut persetujuan
+                </button>
+              </div>
+              <p className="settings-hint">
+                Mencabut persetujuan mengunci UniMate sampai kamu menyetujui kebijakan ini lagi. Datamu tidak dihapus.
+              </p>
+            </section>
+          )}
         </div>
       </div>
+
+      {revokeOpen && (
+        <ConfirmDialog
+          isOpen={true}
+          title="Cabut persetujuan?"
+          message="UniMate akan terkunci sampai kamu menyetujui kebijakan privasi lagi. Datamu tidak dihapus."
+          icon={ShieldCheck}
+          confirmText="Ya, cabut"
+          cancelText="Batal"
+          onConfirm={() => {
+            setRevokeOpen(false);
+            revokePrivacyConsent();
+          }}
+          onCancel={() => setRevokeOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,227 @@
+/*
+ * Panel berkas Office (OfficeFilePanel.jsx) dan pemberitahuan perubahan (OfficeSessionWatcher.jsx).
+ * Seluruh kelas berawalan .office- dan warna hanya lewat token.
+ */
+
+.office-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  color: var(--text-main);
+}
+
+.office-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.office-head svg {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+  color: var(--primary-fg);
+}
+
+.office-note {
+  margin: 0.15rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.office-files {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.office-file {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+
+.office-file-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.office-file-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.office-file-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.office-file-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.office-file-actions,
+.office-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.office-panel .btn,
+.office-toast .btn {
+  min-height: 2.5rem;
+  white-space: nowrap;
+}
+
+.office-danger {
+  color: var(--danger-fg);
+}
+
+.office-badge {
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.office-badge--muted {
+  background: var(--accent-neutral-bg);
+  color: var(--accent-neutral-fg);
+}
+
+.office-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0.6rem 0 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  background: var(--primary-bg);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.office-status svg {
+  vertical-align: -2px;
+}
+
+.office-status--changed {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.office-status--error {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.office-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* ------------------------------------------------------------ pratinjau Word (DocxPreview.jsx) */
+.office-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.office-preview-viewport {
+  max-height: min(70vh, 720px);
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--accent-neutral-bg);
+}
+
+.office-preview-viewport[hidden] {
+  display: none;
+}
+
+.office-preview-viewport:focus-visible {
+  outline: 2px solid var(--primary-fg);
+  outline-offset: 2px;
+}
+
+/* Halaman dokumen selalu putih bertinta hitam seperti kertas, juga di mode gelap. */
+.office-preview-body .docx-wrapper {
+  padding: 12px;
+  background: transparent;
+}
+
+.office-preview-body .docx-wrapper > section.docx {
+  margin-bottom: 12px;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+}
+
+/* Tautan di dokumen hanya teks (href dibuang saat pembersihan); jangan tampil seperti tombol. */
+.office-preview-body a {
+  cursor: default;
+}
+
+/* ------------------------------------------------------------ pemberitahuan (toast) */
+.office-toast {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(380px, calc(100vw - 2rem));
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--surface-solid); /* opak: pemberitahuan melayang di atas konten lain */
+  color: var(--text-main);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.office-toast-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.office-toast-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.office-toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 600px) {
+  .office-file-actions {
+    width: 100%;
+  }
+
+  .office-file-actions .btn:not(.office-danger) {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

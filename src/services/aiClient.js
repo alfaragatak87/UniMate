@@ -1,6 +1,8 @@
 import {
+  AI_ACTIVE_PROVIDERS,
   AI_CAPABILITIES,
   AI_COMPLEXITY_LEVELS,
+  AI_PROVIDER_LABELS,
   AI_CONTRACT_VERSION,
   AI_SELECTION_MODES,
   AI_SENSITIVITIES,
@@ -14,16 +16,17 @@ import {
 
 const SAFE_ERROR_MESSAGES = Object.freeze({
   backend_unavailable: 'Layanan AI lokal belum tersedia.',
+  desktop_required: 'AI hanya tersedia di aplikasi desktop UniMate. Versi Web/PWA tidak dapat memanggil AI.',
   capability_disabled: 'Fitur AI ini belum diaktifkan.',
   invalid_request: 'Permintaan AI tidak valid.',
   invalid_response: 'Respons AI tidak valid.',
   request_rejected: 'Permintaan AI ditolak.',
   request_cancelled: 'Permintaan AI dibatalkan.',
-  quota_exceeded: 'Batas penggunaan Gemini Free Tier tercapai.',
-  quota_unavailable: 'Status kuota Gemini Free Tier tidak tersedia.',
-  rate_limited: 'Gemini sedang membatasi permintaan.',
-  provider_timeout: 'Gemini tidak merespons dalam batas waktu.',
-  provider_unavailable: 'Gemini tidak tersedia.',
+  quota_exceeded: 'Batas penggunaan provider AI tercapai. Coba lagi nanti.',
+  quota_unavailable: 'Status kuota provider AI tidak tersedia.',
+  rate_limited: 'Provider AI sedang membatasi permintaan. Coba lagi setelah jeda.',
+  provider_timeout: 'Provider AI tidak merespons dalam batas waktu.',
+  provider_unavailable: 'Provider AI tidak tersedia. Periksa kunci di Settings.',
 });
 
 const COMPLEXITY_LABELS = Object.freeze({
@@ -56,15 +59,20 @@ function defaultRequestId() {
   return globalThis.crypto.randomUUID();
 }
 
+// Web/PWA tidak punya bridge Electron, jadi AI memang tidak tersedia di sana.
+export function isDesktopAIAvailable() {
+  return typeof globalThis.window?.electronAPI?.requestAI === 'function';
+}
+
 async function defaultTransport(request) {
   const bridge = globalThis.window?.electronAPI;
-  if (typeof bridge?.requestAI !== 'function') throw new FrontendAIError('backend_unavailable');
+  if (typeof bridge?.requestAI !== 'function') throw new FrontendAIError('desktop_required');
   return bridge.requestAI(request);
 }
 
 async function defaultCancelTransport(requestId) {
   const bridge = globalThis.window?.electronAPI;
-  if (typeof bridge?.cancelAI !== 'function') throw new FrontendAIError('backend_unavailable');
+  if (typeof bridge?.cancelAI !== 'function') throw new FrontendAIError('desktop_required');
   return bridge.cancelAI(requestId);
 }
 
@@ -94,14 +102,14 @@ export function createDefaultAISelection(overrides = {}) {
 export function formatAIProviderStatus(meta) {
   const model = getAIModel(meta?.modelId);
   if (
-    meta?.provider !== 'gemini'
-    || model?.provider !== 'gemini'
+    !AI_ACTIVE_PROVIDERS.includes(meta?.provider)
+    || model?.provider !== meta.provider
     || meta?.fallbackUsed !== false
     || meta?.attemptCount !== 1
   ) return 'Provider AI tidak diketahui';
   const mode = meta.selectionMode === AI_SELECTION_MODES.MANUAL ? 'Manual' : 'Rekomendasi UniMate';
   const complexity = COMPLEXITY_LABELS[meta.complexity] ?? 'Tidak diketahui';
-  return `Gemini · ${model.label} · ${mode} · ${complexity}`;
+  return `${AI_PROVIDER_LABELS[meta.provider]} · ${model.label} · ${mode} · ${complexity}`;
 }
 
 function assertOptions(value, keys) {
@@ -233,12 +241,27 @@ export function createFrontendAIClient(options = {}) {
     },
 
     async chat(optionsValue) {
-      assertOptions(optionsValue, ['message', 'selection']);
+      const isObject = optionsValue !== null && typeof optionsValue === 'object';
+      const hasHistory = isObject && Object.hasOwn(optionsValue, 'history');
+      const hasAttachments = isObject && Object.hasOwn(optionsValue, 'attachments');
+      assertOptions(optionsValue, [
+        'message',
+        'selection',
+        ...(hasHistory ? ['history'] : []),
+        ...(hasAttachments ? ['attachments'] : []),
+      ]);
+      const input = { message: optionsValue.message, locale: 'id-ID' };
+      if (hasHistory && Array.isArray(optionsValue.history) && optionsValue.history.length > 0) {
+        input.history = optionsValue.history;
+      }
+      const attachments = hasAttachments && Array.isArray(optionsValue.attachments) ? optionsValue.attachments : [];
+      if (attachments.length > 0) input.attachments = attachments;
       return execute({
         capability: AI_CAPABILITIES.CHAT,
-        sensitivity: AI_SENSITIVITIES.NORMAL,
+        // Isi berkas pengguna dihitung sebagai data pribadi: wajib persetujuan pengiriman.
+        sensitivity: attachments.length > 0 ? AI_SENSITIVITIES.PERSONAL_DATA : AI_SENSITIVITIES.NORMAL,
         selection: optionsValue.selection,
-        input: { message: optionsValue.message, locale: 'id-ID' },
+        input,
       });
     },
 

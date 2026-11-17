@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { registerElectronTestLock } from './helpers/electronLock.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build as viteBuild } from 'vite';
@@ -27,7 +28,7 @@ const electronBuilderCli = path.join(repositoryRoot, 'node_modules', 'electron-b
 const localElectronDist = path.dirname(electronExecutable);
 const sourceHarnessPath = path.join(repositoryRoot, 'tests', 'fixtures', 'credentialPackagingHarness.cjs');
 const syntheticSecrets = [SYNTHETIC_OPENAI_CREDENTIAL, SYNTHETIC_OPENAI_REPLACEMENT];
-const electronTestLockPath = path.join(repositoryRoot, 'node_modules', '.unimate-electron-test.lock');
+const electronTestLockPath = path.join(repositoryRoot, 'node_modules', '.unimate-electron-pack.lock');
 
 function normalizedPath(value) {
   const resolved = path.resolve(value);
@@ -94,23 +95,10 @@ async function terminateProcessTree(child) {
   child.kill('SIGKILL');
 }
 
+const electronTestLock = registerElectronTestLock({ lockPath: electronTestLockPath });
+
 async function acquireElectronTestLock() {
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    try {
-      await fs.mkdir(electronTestLockPath);
-      let released = false;
-      return async () => {
-        if (released) return;
-        released = true;
-        await fs.rm(electronTestLockPath, { recursive: true, force: true });
-      };
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  }
-  throw new Error('electron_test_lock_timeout');
+  return electronTestLock.acquire();
 }
 
 async function waitForWindowsElectronTeardown() {

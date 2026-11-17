@@ -63,8 +63,12 @@ test('Settings menampilkan Gemini Chat aktif dengan mutasi provider terbatas', a
   assert.match(settings, /getAIRuntimeStatusDisplay/u);
   assert.match(settings, /aiBudgetClient/u);
   assert.match(settings, /aiPreferenceClient/u);
-  assert.match(settings, /Gemini utama/u);
-  assert.match(settings, /tanpa fallback otomatis ke OpenAI/u);
+  // Teks routing netral: tidak lagi menyebut Gemini secara tetap.
+  assert.match(settings, /mode otomatis memakai model bawaan/u);
+  assert.match(settings, /tanpa fallback otomatis antar provider/u);
+  assert.equal(/Gemini utama/u.test(settings), false);
+  assert.match(settings, /belum aktif/u);
+  assert.match(settings, /Test koneksi/u);
   assert.match(settings, /Electron packaged Windows/u);
   assert.match(settings, /bukan jaminan batas tagihan provider/u);
   assert.match(settings, /providerMutationAvailable = client\.canMutate\(provider\.id\)/u);
@@ -79,7 +83,8 @@ test('Settings menampilkan Gemini Chat aktif dengan mutasi provider terbatas', a
   assert.match(catalog, /https:\/\/ai\.google\.dev\/gemini-api\/docs\/pricing/u);
   assert.match(main, /createAIGatewayStartup\(\{[\s\S]*?enabled:\s*true/u);
   assert.match(main, /enabledCapabilities:\s*\['chat', 'document_scan'\]/u);
-  assert.match(main, /allowedMutationProviders:\s*\['gemini'\]/u);
+  assert.match(main, /allowedMutationProviders:\s*\[\.\.\.CREDENTIAL_MUTATION_PROVIDERS\]/u);
+  assert.match(main, /CREDENTIAL_MUTATION_PROVIDERS = Object\.freeze\(\['gemini', 'nvidia'\]\)/u);
   assert.match(preload, /createCredentialPreloadBridge\(\{[\s\S]*?mutationsEnabled:\s*true/u);
   assert.match(preload, /createAIBudgetPreloadBridge\(\{[\s\S]*?mutationsEnabled:\s*false/u);
 });

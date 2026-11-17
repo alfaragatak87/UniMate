@@ -3,6 +3,7 @@ const CREDENTIAL_ENVELOPE_VERSION = 1;
 const CREDENTIAL_PROVIDERS = Object.freeze({
   OPENAI: 'openai',
   GEMINI: 'gemini',
+  NVIDIA: 'nvidia',
 });
 
 const CREDENTIAL_PROVIDER_VALUES = Object.freeze(Object.values(CREDENTIAL_PROVIDERS));

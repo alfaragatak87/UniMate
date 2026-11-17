@@ -98,8 +98,12 @@ export default function DataBackup({
       a.click();
       URL.revokeObjectURL(url);
       toast.success('Cadangan lengkap (metadata + berkas lokal) berhasil diekspor.');
-    } catch {
-      toast.error('Gagal mengekspor cadangan lengkap. Pastikan berkas lokal tersedia.');
+    } catch (error) {
+      if (error?.code === 'binary_data_too_large' || error?.code === 'too_many_files') {
+        toast.error('Total berkas melebihi batas cadangan (36 MB, maksimal 250 berkas). Hapus versi lama di Tasks & Files, lalu coba lagi.');
+      } else {
+        toast.error('Gagal mengekspor cadangan lengkap. Pastikan berkas lokal tersedia.');
+      }
     } finally {
       setIsPortableExporting(false);
     }

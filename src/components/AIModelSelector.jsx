@@ -1,7 +1,8 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Sparkles } from 'lucide-react';
 import {
   AI_COMPLEXITY_LEVELS,
+  AI_PROVIDER_LABELS,
   AI_SELECTION_MODES,
 } from '../../shared/ai/contracts.mjs';
 import {
@@ -12,8 +13,9 @@ import {
   listCompatibleAIModels,
   recommendAIModel,
 } from '../../shared/ai/modelRecommendation.mjs';
-import { createDefaultAISelection } from '../services/aiClient';
+import { createDefaultAISelection, isDesktopAIAvailable } from '../services/aiClient';
 import { aiPreferenceClient } from '../services/aiPreferenceClient';
+import { hasCurrentPrivacyConsent } from '../services/privacyConsent';
 import './AIModelSelector.css';
 
 const COMPLEXITY_OPTIONS = Object.freeze([
@@ -22,7 +24,8 @@ const COMPLEXITY_OPTIONS = Object.freeze([
   Object.freeze({ value: AI_COMPLEXITY_LEVELS.HEAVY, label: 'Berat', detail: 'Instruksi panjang dan analisis kompleks' }),
 ]);
 
-export function useAISelection(initialConsent = false) {
+// Persetujuan Free Tier awal ikut kebijakan privasi yang sudah disetujui; izin per berkas/dokumen tetap terpisah.
+export function useAISelection(initialConsent = hasCurrentPrivacyConsent()) {
   const [selection, setSelection] = useState(() => createDefaultAISelection({
     freeTierDataConsent: initialConsent,
   }));
@@ -45,13 +48,22 @@ export function useAISelection(initialConsent = false) {
     return () => { active = false; };
   }, []);
 
-  return Object.freeze({ selection, setSelection, preferenceStatus });
+  // Muat ulang status kuota lokal (angka hanya berubah saat status dibaca lagi).
+  const refreshPreferenceStatus = useCallback(async () => {
+    try {
+      setPreferenceStatus(await aiPreferenceClient.getStatus());
+    } catch {
+      // Status lama dipertahankan bila pembacaan gagal.
+    }
+  }, []);
+
+  return Object.freeze({ selection, setSelection, preferenceStatus, refreshPreferenceStatus });
 }
 
 function quotaSummary(status) {
   const quota = status?.quota;
   if (!quota) return 'Status kuota lokal tersedia saat UniMate berjalan melalui Electron.';
-  return `Penggunaan lokal hari ini ${quota.locallyObserved.requestsToday}/${quota.limits.requestsPerDay} request. Bukan sisa kuota Google secara real-time.`;
+  return `Penggunaan lokal hari ini ${quota.locallyObserved.requestsToday}/${quota.limits.requestsPerDay} request. Bukan sisa kuota provider secara real-time.`;
 }
 
 export default function AIModelSelector({
@@ -100,6 +112,8 @@ export default function AIModelSelector({
   }, [onChange, recommendation, selection]);
 
   const activeModel = getAIModel(recommendation?.modelId ?? selection.modelId);
+  const providerName = AI_PROVIDER_LABELS[activeModel?.provider] ?? 'provider AI';
+  const desktopAvailable = isDesktopAIAvailable();
   const quota = preferenceStatus?.quota;
   const quotaWarning = quota !== null && quota !== undefined && (
     quota.locallyObserved.requestsToday >= Math.floor(quota.limits.requestsPerDay * 0.8)
@@ -116,8 +130,14 @@ export default function AIModelSelector({
           <span className="ai-model-selector__eyebrow"><Sparkles size={14} /> Smart Model Selector</span>
           <strong>{activeModel?.label ?? 'Model belum tersedia'}</strong>
         </div>
-        <span className="ai-model-selector__free-badge">Gemini Free Tier</span>
+        <span className="ai-model-selector__free-badge">{providerName} · kuota gratis</span>
       </div>
+
+      {!desktopAvailable && (
+        <p className="ai-model-selector__privacy" role="note">
+          AI hanya tersedia di aplikasi desktop UniMate. Di versi Web/PWA, permintaan AI tidak dapat dikirim.
+        </p>
+      )}
 
       <fieldset className="ai-model-selector__fieldset">
         <legend>Mode pemilihan</legend>
@@ -189,7 +209,7 @@ export default function AIModelSelector({
       </div>
 
       <p className="ai-model-selector__privacy">
-        Konten diproses melalui Gemini Free Tier. Kuota lokal bersifat konservatif dan konten dapat tunduk pada kebijakan penggunaan data Google.
+        Konten dikirim ke {providerName}. Kuota lokal bersifat konservatif dan konten dapat tunduk pada kebijakan penggunaan data {providerName}.
       </p>
 
       {requireConsent && (
@@ -199,7 +219,7 @@ export default function AIModelSelector({
             checked={selection.freeTierDataConsent}
             onChange={event => update({ freeTierDataConsent: event.target.checked })}
           />
-          <span>Saya setuju mengirim input ini ke Gemini Free Tier untuk permintaan ini.</span>
+          <span>Saya setuju mengirim input ini ke {providerName} untuk permintaan ini.</span>
         </label>
       )}
     </section>

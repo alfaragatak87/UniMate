@@ -1,0 +1,402 @@
+/*
+ * Halaman Profil: kartu identitas di kiri (foto dengan cincin kelengkapan, progres, daftar data yang belum diisi),
+ * formulir per bagian di kanan, dan satu bilah simpan yang menempel di dasar saat ada perubahan.
+ * Seluruh kelas berawalan .profile- dan warna hanya lewat token. Dialog foto memakai kelas .photo-modal-* di index.css.
+ */
+
+.profile-page {
+  --profile-radius: 12px;
+  --profile-hit: 2.75rem; /* 44px */
+  color: var(--text-main);
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.profile-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  position: sticky;
+  top: 2rem;
+}
+
+.profile-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.profile-card {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--profile-radius);
+  background: var(--card-bg);
+}
+
+.profile-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.profile-card-desc {
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------ kartu identitas */
+.profile-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.profile-photo-wrap {
+  position: relative;
+  margin-bottom: 1.25rem;
+}
+
+.profile-photo {
+  position: relative;
+  display: block;
+  width: 128px;
+  height: 128px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-solid);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 0 0 4px var(--card-bg), 0 0 0 8px var(--profile-ring, var(--border-color));
+}
+
+.profile-ring--red { --profile-ring: var(--danger-fg); }
+.profile-ring--yellow { --profile-ring: var(--warning-fg); }
+.profile-ring--green { --profile-ring: var(--success-fg); }
+
+.profile-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-photo-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.profile-photo-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0.4rem;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+}
+
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 0.75rem);
+  left: 50%;
+  z-index: 10;
+  min-width: 11rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  transform: translateX(-50%);
+}
+
+.profile-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--profile-hit);
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-menu button:hover {
+  background: var(--hover-bg);
+}
+
+.profile-menu .profile-menu-danger {
+  color: var(--danger-fg);
+}
+
+.profile-display-name {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.profile-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------ kelengkapan */
+.profile-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.profile-progress-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.profile-progress-count {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.profile-bar {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border-color);
+}
+
+.profile-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--profile-ring, var(--primary-solid));
+  transition: width 0.3s ease;
+}
+
+.profile-missing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-missing button {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--primary-fg);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.profile-missing button:hover {
+  background: var(--primary-bg);
+}
+
+.profile-done {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  color: var(--success-fg);
+}
+
+/* ------------------------------------------------------------ formulir */
+.profile-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.profile-fields--wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.profile-field label,
+.profile-field-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.profile-field .form-input {
+  min-height: var(--profile-hit);
+}
+
+.profile-field-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.profile-field-row .form-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.profile-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.profile-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--primary-fg);
+}
+
+.profile-callout {
+  margin: 0.75rem 0 1.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: var(--primary-bg);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.profile-callout--ok { background: var(--success-bg); }
+.profile-callout--warn { background: var(--warning-bg); }
+
+.profile-subsection {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.profile-subsection h4 {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.profile-flash {
+  box-shadow: 0 0 0 4px var(--primary-bg);
+  border-color: var(--primary-fg);
+}
+
+/* ------------------------------------------------------------ bilah simpan */
+.profile-savebar {
+  position: static;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--profile-radius);
+  background: var(--card-bg);
+}
+
+/* Menempel di dasar layar hanya saat ada perubahan yang belum disimpan. */
+.profile-savebar.is-dirty {
+  position: sticky;
+  bottom: 1rem;
+  border-color: var(--primary-fg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.profile-savebar-text {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.profile-savebar.is-dirty .profile-savebar-text {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.profile-savebar-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.profile-page .btn {
+  min-height: var(--profile-hit);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-bar > span {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------ layar sempit */
+@media (max-width: 900px) {
+  .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .profile-aside {
+    position: static;
+  }
+}
+
+@media (max-width: 768px) {
+  .profile-card {
+    padding: 1rem;
+  }
+
+  /* Ruang untuk bilah navigasi bawah. */
+  .profile-savebar.is-dirty {
+    bottom: 5.5rem;
+  }
+
+  .profile-savebar-actions {
+    width: 100%;
+  }
+
+  .profile-savebar-actions .btn {
+    flex: 1 1 0;
+  }
+}

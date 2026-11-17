@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { registerElectronTestLock } from './helpers/electronLock.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -21,7 +22,7 @@ const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 const electronExecutable = path.join(repositoryRoot, 'node_modules', 'electron', 'dist', 'electron.exe');
 const electronBuilderCli = path.join(repositoryRoot, 'node_modules', 'electron-builder', 'out', 'cli', 'cli.js');
 const localElectronDist = path.dirname(electronExecutable);
-const electronTestLockPath = path.join(repositoryRoot, 'node_modules', '.unimate-electron-b4-test.lock');
+const electronTestLockPath = path.join(repositoryRoot, 'node_modules', '.unimate-electron-pack.lock');
 const assetRoot = path.join(repositoryRoot, 'public', 'offline-scanner');
 
 function normalizedPath(value) {
@@ -80,23 +81,10 @@ async function listRelativeFiles(rootPath, relativePath = '') {
   return files;
 }
 
+const electronTestLock = registerElectronTestLock({ lockPath: electronTestLockPath });
+
 async function acquireElectronTestLock() {
-  const deadline = Date.now() + 180_000;
-  while (Date.now() < deadline) {
-    try {
-      await fs.mkdir(electronTestLockPath);
-      let released = false;
-      return async () => {
-        if (released) return;
-        released = true;
-        await fs.rm(electronTestLockPath, { recursive: true, force: true });
-      };
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  }
-  throw new Error('electron_test_lock_timeout');
+  return electronTestLock.acquire();
 }
 
 async function terminateProcessTree(child) {

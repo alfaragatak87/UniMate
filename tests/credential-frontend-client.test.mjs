@@ -34,6 +34,7 @@ function statusResponse() {
       providers: {
         openai: CREDENTIAL_STATES.MISSING,
         gemini: CREDENTIAL_STATES.CONFIGURED,
+        nvidia: CREDENTIAL_STATES.MISSING,
       },
     },
   };
@@ -141,7 +142,7 @@ test('payload invalid dan error transport tidak memantulkan credential', async (
   assert.equal(mutationCalls, 1);
 });
 
-test('Settings membuka mutasi Gemini sementara OpenAI tetap terkunci', async () => {
+test('Settings membuka mutasi Gemini dan NVIDIA sementara OpenAI tetap terkunci', async () => {
   const [settingsSource, preloadSource, preloadBridgeSource, mainSource] = await Promise.all([
     fs.readFile(new URL('../src/pages/Settings.jsx', import.meta.url), 'utf8'),
     fs.readFile(new URL('../electron/preload.cjs', import.meta.url), 'utf8'),
@@ -151,13 +152,19 @@ test('Settings membuka mutasi Gemini sementara OpenAI tetap terkunci', async () 
   assert.match(settingsSource, /type="password"/u);
   assert.match(settingsSource, /providerMutationAvailable = client\.canMutate\(provider\.id\)/u);
   assert.match(settingsSource, /disabled=\{!providerMutationAvailable/u);
-  assert.match(settingsSource, /finally\s*\{[\s\S]*clearDraft\(provider\)/u);
-  assert.match(settingsSource, /onClick=\{\(\) => clearDraft\(provider\.id\)\}/u);
+  // Satu kolom kunci untuk semua penyedia: draf dibersihkan di finally dan lewat tombol Batal.
+  assert.match(settingsSource, /finally\s*\{[\s\S]*clearDraft\(\)/u);
+  assert.match(settingsSource, /onClick=\{clearDraft\}/u);
+  assert.match(settingsSource, /aria-label="API key"/u);
+  assert.match(settingsSource, /detectCredentialProvider\(keyDraft\)/u);
+  assert.match(settingsSource, /targetProvider\?\.inactive/u);
   assert.equal(settingsSource.includes('localStorage'), false);
   assert.equal(settingsSource.includes('gemini_api_key'), false);
   assert.equal(preloadSource.includes('credentials:mutate'), false);
   assert.match(preloadSource, /createCredentialPreloadBridge\(\{[\s\S]*?mutationsEnabled:\s*true/u);
   assert.match(preloadBridgeSource, /credentialMutationsEnabled:\s*mutationsEnabled/u);
   assert.match(preloadBridgeSource, /unimate:credentials:mutate/u);
-  assert.match(mainSource, /allowedMutationProviders:\s*\['gemini'\]/u);
+  assert.match(mainSource, /CREDENTIAL_MUTATION_PROVIDERS = Object\.freeze\(\['gemini', 'nvidia'\]\)/u);
+  assert.match(mainSource, /allowedMutationProviders:\s*\[\.\.\.CREDENTIAL_MUTATION_PROVIDERS\]/u);
+  assert.equal(/CREDENTIAL_MUTATION_PROVIDERS = Object\.freeze\(\[[^\]]*'openai'/u.test(mainSource), false);
 });

@@ -51,6 +51,12 @@ function createElectronGatewayRuntime(options = {}) {
     || Array.isArray(providerExecutors.gemini)
     || Object.keys(providerExecutors.gemini).length < 1
     || Object.values(providerExecutors.gemini).some(execute => typeof execute !== 'function')
+    || (providerExecutors.nvidia !== undefined && (
+      providerExecutors.nvidia === null
+      || typeof providerExecutors.nvidia !== 'object'
+      || Array.isArray(providerExecutors.nvidia)
+      || Object.values(providerExecutors.nvidia).some(execute => typeof execute !== 'function')
+    ))
   ) {
     throw new TypeError('Executor provider gateway tidak valid');
   }
@@ -85,14 +91,21 @@ function createElectronGatewayRuntime(options = {}) {
           aiContractsModule,
         ]);
         token = createRuntimeToken(randomBytesFn);
+        // Satu provider per model; tiap provider memakai kuncinya sendiri. Tidak ada fallback antar provider.
         const providers = {};
-        for (const [modelId, execute] of Object.entries(providerExecutors.gemini)) {
-          providers[modelId] = createCredentialBackedProvider({
-            provider: AI_PROVIDERS.GEMINI,
-            modelId,
-            credentialService,
-            execute,
-          });
+        const executorGroups = [
+          [AI_PROVIDERS.GEMINI, providerExecutors.gemini],
+          [AI_PROVIDERS.NVIDIA, providerExecutors.nvidia ?? {}],
+        ];
+        for (const [provider, executors] of executorGroups) {
+          for (const [modelId, execute] of Object.entries(executors)) {
+            providers[modelId] = createCredentialBackedProvider({
+              provider,
+              modelId,
+              credentialService,
+              execute,
+            });
+          }
         }
         const providerRouter = createAIRouter({ providers });
         const router = createBudgetedAIRouter({ router: providerRouter, budgetGuard, quotaGuard });

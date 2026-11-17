@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import Modal from './Modal';
-import { Clock, Calendar, MapPin, User, FileText, Upload, Trash2, Folder, ChevronRight, Search, Plus, Star, FileSpreadsheet, FileCode, Image as ImageIcon, Menu, Minus, Maximize, RotateCw, RotateCcw, Edit2, Undo, Redo, Download, Printer, MoreVertical, Copy, MoveRight, Link, Info, Lock, FolderUp, Save, AlertCircle, Check, X } from 'lucide-react';
+import { Clock, Calendar, MapPin, User, FileText, Upload, Trash2, Folder, ChevronRight, Search, Plus, Star, FileSpreadsheet, FileCode, Image as ImageIcon, Menu, Minus, Maximize, RotateCw, RotateCcw, Edit2, Undo, Redo, Download, Printer, MoreVertical, Copy, MoveRight, Link, Info, Lock, FolderUp, Save, AlertCircle, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   BINARY_FILE_ACCEPT,
@@ -17,9 +17,9 @@ import {
 export default function CourseVaultModal({ isOpen, onClose, course, semesterName: _semesterName, onSave }) {
   const [formData, setFormData] = useState({
     name: '',
-    day: 'Senin',
-    timeStart: '08:00',
-    timeEnd: '10:00',
+    day: '',
+    timeStart: '',
+    timeEnd: '',
     room: '',
     lecturer: '',
     files: []
@@ -137,13 +137,13 @@ export default function CourseVaultModal({ isOpen, onClose, course, semesterName
   useEffect(() => {
     if (course) {
       if (typeof course === 'string') {
-        setFormData({ name: course, day: 'Senin', timeStart: '08:00', timeEnd: '10:00', room: '', lecturer: '', files: [] });
+        setFormData({ name: course, day: '', timeStart: '', timeEnd: '', room: '', lecturer: '', files: [] });
       } else {
         setFormData({
           name: course.name || '',
-          day: course.day || 'Senin',
-          timeStart: course.timeStart || '08:00',
-          timeEnd: course.timeEnd || '10:00',
+          day: course.day || '',
+          timeStart: course.timeStart || '',
+          timeEnd: course.timeEnd || '',
           room: course.room || '',
           lecturer: course.lecturer || '',
           files: course.files || []
@@ -237,9 +237,17 @@ export default function CourseVaultModal({ isOpen, onClose, course, semesterName
 
   const handleSave = (e) => {
     e.preventDefault();
+    const existing = typeof course === 'object' && course ? course : {};
     onSave({
-      id: typeof course === 'object' && course.id ? course.id : Date.now().toString(),
-      ...formData
+      ...existing,
+      id: existing.id || Date.now().toString(),
+      name: formData.name,
+      day: formData.day ? formData.day.trim() : null,
+      timeStart: formData.timeStart ? formData.timeStart.trim() : null,
+      timeEnd: formData.timeEnd ? formData.timeEnd.trim() : null,
+      room: formData.room ? formData.room.trim() : null,
+      lecturer: formData.lecturer ? formData.lecturer.trim() : null,
+      files: formData.files || []
     });
   };
 
@@ -510,6 +518,7 @@ export default function CourseVaultModal({ isOpen, onClose, course, semesterName
           <div className="form-group">
             <label><Calendar size={14} style={{display:'inline', marginRight:'4px'}}/> Hari</label>
             <select className="form-input" value={formData.day} onChange={e => setFormData({...formData, day: e.target.value})}>
+              <option value="">-- Belum Ada Jadwal / Pilih Hari --</option>
               {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'].map(d => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>

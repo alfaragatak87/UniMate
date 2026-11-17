@@ -16,8 +16,8 @@ function guardErrorResponse(request, code) {
     AI_ERROR_CODES.BUDGET_UNAVAILABLE,
   ].includes(code) ? code : AI_ERROR_CODES.BUDGET_UNAVAILABLE;
   const messages = {
-    [AI_ERROR_CODES.QUOTA_EXCEEDED]: 'Batas penggunaan lokal Gemini Free Tier telah tercapai.',
-    [AI_ERROR_CODES.QUOTA_UNAVAILABLE]: 'Pemeriksaan kuota Gemini Free Tier tidak tersedia.',
+    [AI_ERROR_CODES.QUOTA_EXCEEDED]: 'Batas penggunaan lokal provider AI telah tercapai. Coba lagi nanti.',
+    [AI_ERROR_CODES.QUOTA_UNAVAILABLE]: 'Pemeriksaan kuota provider AI tidak tersedia.',
     [AI_ERROR_CODES.BUDGET_NOT_CONFIGURED]: 'Batas biaya AI belum dikonfigurasi dan disetujui.',
     [AI_ERROR_CODES.BUDGET_EXCEEDED]: 'Estimasi biaya permintaan melampaui batas yang dikonfigurasi.',
     [AI_ERROR_CODES.BUDGET_UNAVAILABLE]: 'Pemeriksaan budget AI tidak tersedia.',

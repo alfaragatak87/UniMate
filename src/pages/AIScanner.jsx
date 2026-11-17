@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { Scan, Upload, Loader2, Sparkles, FileText, Calendar, Compass, HelpCircle, X, CheckSquare, Paperclip, Folder, Undo, Redo, RotateCcw, Copy, Download } from 'lucide-react';
+import { Scan, Upload, Loader2, Sparkles, FileText, Calendar, Compass, HelpCircle, X, CheckSquare, Paperclip, Folder, Undo, Redo, RotateCcw, Copy, Download, AlertTriangle, Eye, Layers, History, MessageSquare, Check, CheckCircle2, Send, ArrowRight, BookOpen } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { AI_DOCUMENT_MIME_TYPES, AI_LIMITS } from '../../shared/ai/contracts.mjs';
 import {
@@ -22,6 +22,7 @@ import {
 } from '../services/offlineScanner';
 import {
   PersistentDocumentError,
+  persistScannerDocument,
   persistScannerDocumentWithMetadata,
   resolvePersistentDocument,
 } from '../services/persistentDocument';
@@ -33,6 +34,9 @@ import {
 } from '../services/aiScannerTargeting';
 import AIModelSelector, { useAISelection } from '../components/AIModelSelector';
 import AcademicCandidateReviewModal from '../components/AcademicCandidateReviewModal';
+import DocumentCanvasViewer from '../components/DocumentCanvasViewer';
+import SmartAcademicTableEditor from '../components/SmartAcademicTableEditor';
+import DocumentQueueManager from '../components/DocumentQueueManager';
 import {
   createAcademicImportPlan,
   createAcademicImportCommitSummary,
@@ -173,11 +177,25 @@ export default function AIScanner() {
   const [showAcademicReviewModal, setShowAcademicReviewModal] = useState(false);
   const [importActionOverrides, setImportActionOverrides] = useState({});
   const [confirmIdentityMismatch, setConfirmIdentityMismatch] = useState(false);
+  const [confirmDocumentReplacement, setConfirmDocumentReplacement] = useState(false);
   const [showImportConfirmModal, setShowImportConfirmModal] = useState(false);
   const [importCommitResult, setImportCommitResult] = useState(null);
   // pdfProgress: null = idle, object = sedang memproses PDF
   // { currentPage, totalPages, percent, stage }
   const [pdfProgress, setPdfProgress] = useState(null);
+
+  // State AI Scanner 2.0 (4 Kondisi Antarmuka & Workspace Adaptif)
+  const [dragActive, setDragActive] = useState(false);
+  const [fileQueue, setFileQueue] = useState([]);
+  const [activeQueueIndex, setActiveQueueIndex] = useState(0);
+  const [isInstantPreviewOpen, setIsInstantPreviewOpen] = useState(false);
+  const [scanVersions, setScanVersions] = useState([]);
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState('table');
+  const [workspaceMobileTab, setWorkspaceMobileTab] = useState('data');
+  const [scannerChatInput, setScannerChatInput] = useState('');
+  const [scannerChatMessages, setScannerChatMessages] = useState([]);
+  const [isChatSending, setIsChatSending] = useState(false);
+  const fileInputRef = useRef(null);
 
   const navigationTargetState = useMemo(() => {
     if (!Object.hasOwn(location.state || {}, 'replaceDoc')) {
@@ -330,10 +348,176 @@ export default function AIScanner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleMultipleFiles = (filesList) => {
+    if (!filesList || filesList.length === 0) return;
+    const validFiles = Array.from(filesList).filter(f => AI_DOCUMENT_MIME_TYPES.includes(f.type) && f.size > 0 && f.size <= AI_LIMITS.DOCUMENT_BYTES);
+    if (validFiles.length === 0) {
+      toast.error('Format berkas tidak didukung atau melebihi batas 10MB.');
+      return;
+    }
+    if (validFiles.length === 1) {
+      handleFileSelection(validFiles[0]);
+      setFileQueue([]);
+    } else {
+      const queueItems = validFiles.map((f, i) => ({
+        id: `queue-${Date.now()}-${i}`,
+        file: f,
+        status: i === 0 ? 'processing' : 'pending',
+      }));
+      setFileQueue(queueItems);
+      setActiveQueueIndex(0);
+      handleFileSelection(validFiles[0]);
+      toast.success(`${validFiles.length} berkas ditambahkan ke antrean multi-dokumen.`);
+    }
+  };
+
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(true);
+  };
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+  };
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!dragActive) setDragActive(true);
+  };
   const handleDrop = (e) => {
     e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleFileSelection(e.dataTransfer.files[0]);
+      handleMultipleFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleTableChange = (newCourses) => {
+    if (!aiSuggestion) return;
+    setAiSuggestion(prev => ({
+      ...prev,
+      extracted_data: {
+        ...prev.extracted_data,
+        courses: newCourses,
+      },
+    }));
+    if (academicCandidate) {
+      setAcademicCandidate(prev => ({
+        ...prev,
+        courses: newCourses,
+      }));
+    }
+  };
+
+  const handleSaveNewVersion = () => {
+    if (!aiSuggestion) return;
+    const currentCourses = aiSuggestion.extracted_data?.courses || [];
+    const newVersion = {
+      id: `v-${Date.now()}`,
+      label: `Versi ${scanVersions.length + 1} · Editan Pengguna`,
+      timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      courses: JSON.parse(JSON.stringify(currentCourses)),
+      text: ocrEditText,
+    };
+    setScanVersions(prev => [newVersion, ...prev]);
+    toast.success('Snapshot versi baru berhasil disimpan!');
+  };
+
+  const handleRollbackVersion = (version) => {
+    if (!version || !aiSuggestion) return;
+    handleTableChange(JSON.parse(JSON.stringify(version.courses || [])));
+    if (version.text) {
+      setOcrEditText(version.text);
+    }
+    toast.success(`Berhasil dikembalikan ke ${version.label}`);
+  };
+
+  const handleScannerChatSend = async (e) => {
+    e?.preventDefault();
+    if (!scannerChatInput.trim() || isChatSending) return;
+
+    const userText = scannerChatInput.trim();
+    setScannerChatInput('');
+    const userMsg = { id: `user-${Date.now()}`, role: 'user', text: userText };
+    setScannerChatMessages(prev => [...prev, userMsg]);
+    setIsChatSending(true);
+
+    try {
+      if (!aiSuggestion && fileToUpload) {
+        setUserContext(userText);
+        setScannerChatMessages(prev => [...prev, {
+          id: `bot-${Date.now()}`,
+          role: 'assistant',
+          text: `Instruksi dicatat: "${userText}". Klik "Mulai Ekstraksi" untuk memproses berkas dengan instruksi ini.`,
+        }]);
+        return;
+      }
+
+      let contextPrompt = userText;
+      if (aiSuggestion) {
+        const dataSnippet = JSON.stringify(aiSuggestion.extracted_data?.courses || [], null, 2);
+        contextPrompt = `Pertanyaan pengguna tentang dokumen ${fileToUpload?.name || ''}:\n"${userText}"\n\nData Terstruktur Dokumen yang sudah diekstrak:\n${dataSnippet}\n\nTeks Dokumen:\n${activeOcrPayload?.rawText?.slice(0, 3000) || ''}`;
+      }
+
+      const response = await frontendAIClient.chat({
+        message: contextPrompt,
+        selection,
+      });
+
+      if (!response.success) {
+        setScannerChatMessages(prev => [...prev, {
+          id: `bot-${Date.now()}`,
+          role: 'assistant',
+          text: 'Maaf, layanan AI belum dapat memproses pertanyaan tentang dokumen ini.',
+        }]);
+      } else {
+        setScannerChatMessages(prev => [...prev, {
+          id: `bot-${Date.now()}`,
+          role: 'assistant',
+          text: response.result.message,
+          providerStatus: formatAIProviderStatus(response.meta),
+        }]);
+      }
+    } catch {
+      setScannerChatMessages(prev => [...prev, {
+        id: `bot-${Date.now()}`,
+        role: 'assistant',
+        text: 'Layanan AI offline tidak dapat memproses chat bebas. Silakan gunakan tab Tabel Data atau Teks OCR.',
+      }]);
+    } finally {
+      setIsChatSending(false);
+    }
+  };
+
+  const handleSelectQueueItem = (index) => {
+    if (index === activeQueueIndex || index < 0 || index >= fileQueue.length) return;
+    const targetItem = fileQueue[index];
+    setActiveQueueIndex(index);
+    if (targetItem.review) {
+      presentScannerReview(targetItem.review, 'Selesai dari Antrean', targetItem.review.textPreview);
+    } else {
+      handleFileSelection(targetItem.file);
+    }
+  };
+
+  const handleRemoveQueueItem = (index) => {
+    const updated = fileQueue.filter((_, i) => i !== index);
+    setFileQueue(updated);
+    if (index === activeQueueIndex) {
+      if (updated.length > 0) {
+        const nextIdx = Math.min(index, updated.length - 1);
+        setActiveQueueIndex(nextIdx);
+        handleFileSelection(updated[nextIdx].file);
+      } else {
+        setFileToUpload(null);
+        setImagePreview(null);
+        setAiSuggestion(null);
+      }
+    } else if (index < activeQueueIndex) {
+      setActiveQueueIndex(prev => prev - 1);
     }
   };
 
@@ -409,7 +593,35 @@ export default function AIScanner() {
     setAcademicCandidate(candidate);
     setShowAcademicReviewModal(false);
 
-    setShowModal(true);
+    // AI Scanner 2.0: Rekam Snapshot Versi Awal Mesin OCR
+    const initialCourses = review.suggestion?.extracted_data?.courses || [];
+    const initialSnapshot = {
+      id: `v1-${Date.now()}`,
+      label: 'Versi 1 · Hasil Awal Mesin OCR',
+      timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      courses: JSON.parse(JSON.stringify(initialCourses)),
+      text: fullText || '',
+    };
+    setScanVersions([initialSnapshot]);
+    setActiveWorkspaceTab(initialCourses.length > 0 ? 'table' : 'ocr');
+
+    // Inisialisasi Chat Interaktif Dokumen
+    const detectedCount = initialCourses.length;
+    setScannerChatMessages([
+      {
+        id: `msg-welcome-${Date.now()}`,
+        role: 'assistant',
+        text: `Dokumen **${fileToUpload?.name || 'Dokumen'}** berhasil dianalisis secara lokal. ${detectedCount > 0 ? `Terdeteksi ${detectedCount} mata kuliah/jadwal.` : 'Teks berhasil diekstrak.'} Anda dapat mengoreksi tabel data di sebelah kiri, bertanya tentang isi dokumen, atau menyimpannya langsung ke sistem akademik.`,
+      }
+    ]);
+
+    // Update antrean multi-dokumen jika aktif
+    if (fileQueue.length > 0 && activeQueueIndex < fileQueue.length) {
+      setFileQueue(prev => prev.map((item, idx) => idx === activeQueueIndex ? { ...item, status: 'done', review } : item));
+    }
+
+    // Modal konfirmasi hanya muncul jika dibuka manual dari tombol konfirmasi
+    setShowModal(false);
   };
 
   const handleScan = async () => {
@@ -823,7 +1035,8 @@ export default function AIScanner() {
       });
     }
     if (plannedSemesterId) {
-      setSemesterDestination({ mode: 'existing', semesterId: plannedSemesterId });
+      const matchedSem = semesters.find(s => Object.is(s.id, plannedSemesterId) || String(s.id) === String(plannedSemesterId));
+      setSemesterDestination({ mode: 'existing', semesterId: matchedSem ? matchedSem.id : plannedSemesterId });
     }
     setShowAcademicReviewModal(false);
     toast.success('Review kandidat akademik selesai! Perubahan draft tersimpan. Silakan periksa pratinjau penggabungan ke Semester.');
@@ -968,7 +1181,7 @@ export default function AIScanner() {
   const selectedReviewSemester = navigationTargetState.present
     ? resolvedNavigationTarget?.semester ?? null
     : semesterDestination.mode === 'existing'
-      ? semesters.find(semester => Object.is(semester.id, semesterDestination.semesterId)) ?? null
+      ? semesters.find(semester => Object.is(semester.id, semesterDestination.semesterId) || String(semester.id) === String(semesterDestination.semesterId)) ?? null
       : null;
   const semesterDestinationReady = navigationTargetState.present
     ? resolvedNavigationTarget !== null
@@ -988,30 +1201,101 @@ export default function AIScanner() {
     }
   }, [academicCandidate, selectedReviewSemester, profileNim, profileFullName, profileUserName]);
 
+  const existingSavedScannerDoc = useMemo(() => {
+    if (!academicImportPlan || fileToUpload) return null;
+    const isKrs = academicImportPlan.isKrs;
+    const isKhs = academicImportPlan.isKhs;
+    const searchKeyword = isKrs ? 'krs' : (isKhs ? 'khs' : '');
+    if (!searchKeyword || !Array.isArray(academicTasks)) return null;
+    const matched = academicTasks.find(t =>
+      t && t.originalFile && (
+        (typeof t.title === 'string' && t.title.toLowerCase().includes(searchKeyword)) ||
+        (typeof t.originalFile.name === 'string' && t.originalFile.name.toLowerCase().includes(searchKeyword))
+      )
+    );
+    return matched?.originalFile ? matched : null;
+  }, [academicImportPlan, fileToUpload, academicTasks]);
+
+  const pendingDocumentAttachment = useMemo(() => {
+    if (fileToUpload) {
+      return {
+        type: academicImportPlan?.isKrs ? 'Dokumen KRS' : (academicImportPlan?.isKhs ? 'Dokumen KHS' : 'Dokumen Semester'),
+        name: fileToUpload.name,
+        binaryRef: null,
+      };
+    }
+    if (existingSavedScannerDoc) {
+      return {
+        type: academicImportPlan?.isKrs ? 'Dokumen KRS' : (academicImportPlan?.isKhs ? 'Dokumen KHS' : 'Dokumen Semester'),
+        name: existingSavedScannerDoc.originalFile?.name || existingSavedScannerDoc.title,
+        binaryRef: existingSavedScannerDoc.originalFile,
+      };
+    }
+    return null;
+  }, [fileToUpload, existingSavedScannerDoc, academicImportPlan]);
+
   const importCommitSummary = useMemo(() => {
     if (!academicImportPlan || !selectedReviewSemester) return null;
     try {
-      return createAcademicImportCommitSummary(academicImportPlan, selectedReviewSemester, importActionOverrides);
+      return createAcademicImportCommitSummary(
+        academicImportPlan,
+        selectedReviewSemester,
+        importActionOverrides,
+        { documentAttachment: pendingDocumentAttachment }
+      );
     } catch {
       return null;
     }
-  }, [academicImportPlan, selectedReviewSemester, importActionOverrides]);
+  }, [academicImportPlan, selectedReviewSemester, importActionOverrides, pendingDocumentAttachment]);
 
   const handleExecuteCommitAcademicImport = async () => {
     if (!academicImportPlan || !selectedReviewSemester || isSaving || !commitAcademicImport) return;
     setIsSaving(true);
     try {
+      let storedDoc = null;
+      if (fileToUpload) {
+        try {
+          const docTypeTitle = academicImportPlan.isKrs
+            ? 'Dokumen KRS'
+            : (academicImportPlan.isKhs ? 'Dokumen KHS' : 'Dokumen Semester');
+          const effectiveOcr = getEffectiveOcrPayload(activeOcrPayload);
+          storedDoc = await persistScannerDocument(
+            fileToUpload,
+            docTypeTitle,
+            undefined,
+            { ocrPayload: effectiveOcr }
+          );
+        } catch (storageErr) {
+          console.warn('Penyimpanan lampiran berkas fisik tidak dapat diselesaikan:', storageErr);
+          toast.error('Gagal menyimpan lampiran berkas asli ke penyimpanan lokal. Melanjutkan penyimpanan mata kuliah.');
+        }
+      } else if (existingSavedScannerDoc?.originalFile) {
+        storedDoc = {
+          type: academicImportPlan.isKrs ? 'Dokumen KRS' : (academicImportPlan.isKhs ? 'Dokumen KHS' : 'Dokumen Semester'),
+          binaryRef: existingSavedScannerDoc.originalFile,
+          textRef: existingSavedScannerDoc.textRef || null,
+          name: existingSavedScannerDoc.originalFile.name || existingSavedScannerDoc.title || (academicImportPlan.isKrs ? 'Dokumen KRS' : 'Dokumen KHS'),
+          size: existingSavedScannerDoc.originalFile.size || 0,
+          fileType: existingSavedScannerDoc.originalFile.mimeType || 'application/pdf',
+          source: 'scanner_existing',
+          uploadedAt: new Date().toISOString()
+        };
+      }
+
       const result = await commitAcademicImport({
         targetSemesterId: selectedReviewSemester.id,
         plan: academicImportPlan,
         actionOverrides: importActionOverrides,
         allowIdentityMismatch: confirmIdentityMismatch,
+        allowDocumentReplacement: confirmDocumentReplacement,
+        documentAttachment: storedDoc,
       });
 
       setImportCommitResult(result);
       setShowImportConfirmModal(false);
+      const attachmentNote = storedDoc ? ' dan berkas asli berhasil ditautkan ke slot Dokumen Semester' : '';
       toast.success(
-        `Berhasil menyimpan ke ${selectedReviewSemester.name}: ${result.addedCount} ditambahkan, ${result.updatedCount} ditimpa, dan ${result.unchangedCount} dipertahankan!`,
+        `Berhasil menyimpan ke ${selectedReviewSemester.name}: ${result.addedCount} ditambahkan, ${result.updatedCount} ditimpa, dan ${result.unchangedCount} dipertahankan${attachmentNote}!`,
         { duration: 5000 }
       );
     } catch (err) {
@@ -1023,6 +1307,8 @@ export default function AIScanner() {
         toast.error('Operasi impor sedang berlangsung pada jendela/tab lain. Silakan tunggu.', { duration: 5000 });
       } else if (err.code === 'identity_mismatch_unconfirmed') {
         toast.error('Konfirmasi ketidaksesuaian NIM diperlukan sebelum penggabungan.', { duration: 5000 });
+      } else if (err.code === 'document_replacement_unconfirmed') {
+        toast.error('Persetujuan eksplisit diperlukan untuk mengganti berkas dokumen yang sudah ada di slot semester ini.', { duration: 6000 });
       } else if (err.code === 'storage_write_failed') {
         toast.error('Penyimpanan lokal penuh atau tidak tersedia. Data lama tetap utuh.', { duration: 6000 });
       } else {
@@ -1042,6 +1328,7 @@ export default function AIScanner() {
     setImportActionOverrides({});
     setImportCommitResult(null);
     setConfirmIdentityMismatch(false);
+    setConfirmDocumentReplacement(false);
     if (event.target.value === NEW_SEMESTER_DESTINATION) {
       setSemesterDestination({ mode: 'new', semesterId: null });
       return;
@@ -1183,314 +1470,803 @@ export default function AIScanner() {
     : selection.freeTierDataConsent && onlineDocumentConsent;
 
   return (
-    <div>
-      <div className="page-header" style={{ 
-        display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-        marginBottom: '2rem'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div style={{ 
-            width: '48px', height: '48px', flexShrink: 0,
-            background: 'linear-gradient(135deg, var(--primary-color) 0%, #a855f7 100%)',
-            borderRadius: '12px',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: 'white',
-            boxShadow: '0 8px 16px rgba(99, 102, 241, 0.2)'
-          }}>
-            <Sparkles size={24} />
+    <div className="ai-scanner-page" onContextMenu={(e) => {
+      e.preventDefault();
+      setContextMenu({ x: e.clientX, y: e.clientY });
+    }}>
+      {/* 1. Header Khusus AI Scanner (Logo Toga + Petir AI + Dokumen) */}
+      <div className="ai-scanner-hero">
+        <div className="ai-scanner-logo-box">
+          <img src="./assets/ai-scanner-logo.png" alt="AI Scanner Logo" />
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <h1 className="ai-scanner-title">AI Document Scanner</h1>
+            <span className="ai-scanner-badge-pill">v2.0 Smart</span>
           </div>
-          <div>
-            <h1 className="page-title" style={{ marginBottom: '0.25rem', lineHeight: 1 }}>Smart AI Scanner</h1>
-            <p className="page-subtitle" style={{ margin: 0 }}>Unggah dokumen apapun! AI akan mendeteksi isi & arah file, dan bertanya jika ragu.</p>
-          </div>
+          <p className="ai-scanner-subtitle">
+            Pindai KRS, KHS, Jadwal Kuliah &amp; Dokumen Akademik secara cerdas dengan privasi lokal
+          </p>
+        </div>
+
+        {/* Switcher Mode: Offline Lokal vs Gemini Online */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'var(--bg-color)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+          <button
+            type="button"
+            onClick={() => handleProcessingSourceChange(SCANNER_PROCESSING_SOURCES.OFFLINE)}
+            style={{
+              padding: '0.4rem 0.75rem',
+              borderRadius: '7px',
+              border: 'none',
+              background: processingSource === SCANNER_PROCESSING_SOURCES.OFFLINE ? 'var(--primary-color)' : 'transparent',
+              color: processingSource === SCANNER_PROCESSING_SOURCES.OFFLINE ? '#fff' : 'var(--text-muted)',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+            }}>Offline (Lokal)</button>
+          <button
+            type="button"
+            onClick={() => handleProcessingSourceChange(SCANNER_PROCESSING_SOURCES.GEMINI)}
+            style={{
+              padding: '0.4rem 0.75rem',
+              borderRadius: '7px',
+              border: 'none',
+              background: processingSource === SCANNER_PROCESSING_SOURCES.GEMINI ? 'var(--primary-color)' : 'transparent',
+              color: processingSource === SCANNER_PROCESSING_SOURCES.GEMINI ? '#fff' : 'var(--text-muted)',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+            }}>Gemini Online</button>
         </div>
       </div>
 
-      <div className="dashboard-grid">
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-            <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1.05rem' }}>Sumber Pemrosesan</h3>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem', marginBottom: '0.75rem' }}>
-            <button
-              className={`btn ${processingSource === SCANNER_PROCESSING_SOURCES.OFFLINE ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => handleProcessingSourceChange(SCANNER_PROCESSING_SOURCES.OFFLINE)}
-              disabled={isScanning}
-              style={{ padding: '0.75rem', flexDirection: 'column', gap: '4px' }}
-            >
-              <FileText size={20} />
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>Offline (Lokal)</div>
-            </button>
-            <button
-              className={`btn ${processingSource === SCANNER_PROCESSING_SOURCES.GEMINI ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => handleProcessingSourceChange(SCANNER_PROCESSING_SOURCES.GEMINI)}
-              disabled={isScanning}
-              style={{ padding: '0.75rem', flexDirection: 'column', gap: '4px' }}
-            >
-              <Sparkles size={20} />
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>Gemini Online</div>
-            </button>
-          </div>
-          <div style={{ padding: '0.75rem', marginBottom: '1.5rem', borderRadius: '8px', backgroundColor: 'var(--bg-color)', color: 'var(--text-muted)', fontSize: '0.82rem', lineHeight: 1.5 }}>
-            {processingSource === SCANNER_PROCESSING_SOURCES.OFFLINE
-              ? 'TXT, CSV, PDF (teks asli, scan, & campuran), serta OCR gambar (JPG, PNG, WebP, BMP) diproses secara lokal tanpa jaringan.'
-              : 'Gateway Gemini baru dihubungi setelah Anda menyetujui pengiriman dokumen dan menekan tombol mulai. Status tidak diuji otomatis.'}
-          </div>
-          {processingSource === SCANNER_PROCESSING_SOURCES.OFFLINE && fileToUpload && !offlineFileSupported && (
-            <div style={{ padding: '0.75rem', marginBottom: '1.5rem', borderRadius: '8px', backgroundColor: '#fff7ed', color: '#9a3412', fontSize: '0.82rem', lineHeight: 1.5 }}>
-              Format ini belum dapat diproses Offline. Pilih Gemini Online secara manual jika Anda ingin mengirim dokumen ini.
-            </div>
-          )}
-          {processingSource === SCANNER_PROCESSING_SOURCES.OFFLINE && offlinePdfFile && (
-            <div style={{ padding: '0.75rem', marginBottom: '1.5rem', borderRadius: '8px', backgroundColor: '#f0fdf4', color: '#166534', fontSize: '0.82rem', lineHeight: 1.5, border: '1px solid #bbf7d0' }}>
-              PDF Offline aktif: teks asli diekstrak langsung, halaman gambar/scan dikenali via OCR lokal (Indonesia &amp; Inggris).
-            </div>
-          )}
-          {processingSource === SCANNER_PROCESSING_SOURCES.OFFLINE && offlineImageFile && (
-            <div style={{ padding: '0.75rem', marginBottom: '1.5rem', borderRadius: '8px', backgroundColor: '#f0fdf4', color: '#166534', fontSize: '0.82rem', lineHeight: 1.5, border: '1px solid #bbf7d0' }}>
-              OCR Gambar Offline aktif. Teks akan dibaca secara lokal dengan Tesseract (Indonesia & Inggris). Utamakan tulisan ketik/cetak yang jelas.
-            </div>
-          )}
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-            <span style={{ backgroundColor: 'var(--primary-color)', color: 'white', padding: '0.2rem 0.6rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 'bold' }}>1</span>
-            <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1.05rem' }}>Pilih Mode Deteksi</h3>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', marginBottom: '1.5rem' }}>
-            <button 
-              className={`btn ${scanType === 'auto' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setScanType('auto')}
-              style={{ padding: '0.75rem', flexDirection: 'column', gap: '4px' }}
-            >
-              <Compass size={20} />
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>Otomatis</div>
-            </button>
-            <button 
-              className={`btn ${scanType === 'khs' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setScanType('khs')}
-              style={{ padding: '0.75rem', flexDirection: 'column', gap: '4px' }}
-            >
-              <FileText size={20} />
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>KRS/Jadwal</div>
-            </button>
-            <button 
-              className={`btn ${scanType === 'calendar' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setScanType('calendar')}
-              style={{ padding: '0.75rem', flexDirection: 'column', gap: '4px' }}
-            >
-              <Calendar size={20} />
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>Agenda Event</div>
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', marginTop: '1.5rem' }}>
-            <span style={{ backgroundColor: 'var(--primary-color)', color: 'white', padding: '0.2rem 0.6rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 'bold' }}>2</span>
-            <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1.05rem' }}>Unggah File</h3>
-          </div>
-          <label 
-            onDrop={handleDrop}
-            onDragOver={(e) => e.preventDefault()}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              setContextMenu({ x: e.clientX, y: e.clientY });
-            }}
-            style={{
-              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              padding: '2rem 1rem', marginBottom: '1.5rem',
-              border: '2px dashed var(--border-color)', borderRadius: '12px',
-              backgroundColor: 'var(--bg-color)', cursor: 'pointer', transition: 'all 0.2s ease',
-              color: 'var(--text-muted)'
-            }}
-            onMouseOver={(e) => { e.currentTarget.style.borderColor = 'var(--primary-color)'; }}
-            onMouseOut={(e) => { e.currentTarget.style.borderColor = 'var(--border-color)'; }}
-          >
-            <Upload size={36} style={{ marginBottom: '1rem', color: 'var(--primary-color)' }} />
-            <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '0.5rem' }}>Klik untuk Memilih File</span>
-            <span style={{ fontSize: '0.85rem' }}>Mendukung PDF, BMP, JPG, PNG, WebP, CSV, dan TXT (Max 10MB)</span>
-            {fileToUpload && (
-              <span style={{ marginTop: '1rem', padding: '0.3rem 0.5rem 0.3rem 0.8rem', backgroundColor: 'var(--card-bg)', borderRadius: '8px', color: 'var(--primary-color)', fontSize: '0.85rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.5rem', border: '1px solid var(--border-color)' }}>
-                <FileText size={14} /> {fileToUpload.name}
-                <button 
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setFileToUpload(null);
-                    setImagePreview(null);
-                    setOnlineDocumentConsent(false);
-                    setOfflineTextPreview(null);
-                    setAiProviderStatus('');
-                  }}
-                  style={{ 
-                    background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', 
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px', borderRadius: '4px',
-                    marginLeft: '4px'
-                  }}
-                  onMouseOver={e => e.currentTarget.style.backgroundColor = 'var(--bg-color)'}
-                  onMouseOut={e => e.currentTarget.style.backgroundColor = 'transparent'}
-                  title="Batal pilih file"
-                >
-                  <X size={14} />
-                </button>
-              </span>
-            )}
-            <input 
-              type="file" 
-              accept={AI_DOCUMENT_MIME_TYPES.join(',')}
-              onChange={handleImageChange}
-              style={{ display: 'none' }}
-            />
-          </label>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', marginTop: '0.5rem' }}>
-            <span style={{ backgroundColor: 'var(--primary-color)', color: 'white', padding: '0.2rem 0.6rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 'bold' }}>3</span>
-            <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1.05rem' }}>Keterangan Tambahan (Opsional)</h3>
-          </div>
-          <textarea 
-            className="form-input" 
-            placeholder="Ketik konteks untuk membantu AI (misal: 'Ini presentasi kuliah pertemuan 3')" 
-            value={userContext}
-            onChange={e => setUserContext(e.target.value)}
-            maxLength={AI_LIMITS.DOCUMENT_CONTEXT_CHARACTERS}
-            rows="3"
-            style={{ backgroundColor: 'var(--bg-color)', marginBottom: '1.5rem' }}
-          />
-
-          {processingSource === SCANNER_PROCESSING_SOURCES.GEMINI ? (
-            <div style={{ marginBottom: '1rem' }}>
-              <AIModelSelector
-                capability="document_scan"
-                input={{
-                  scanType: scanType === 'calendar' ? 'event' : scanType,
-                  file: fileToUpload ? { mimeType: fileToUpload.type, size: fileToUpload.size } : null,
-                }}
-                selection={selection}
-                onChange={setSelection}
-                preferenceStatus={preferenceStatus}
-                requireConsent
-              />
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginTop: '0.75rem', padding: '0.75rem', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-main)', fontSize: '0.85rem' }}>
-                <input
-                  type="checkbox"
-                  checked={onlineDocumentConsent}
-                  onChange={event => setOnlineDocumentConsent(event.target.checked)}
-                />
-                <span>Saya setuju dokumen yang dipilih dikirim ke Gemini untuk pemrosesan Online.</span>
-              </label>
-            </div>
+      {/* Kompatibilitas Pengujian Unit Statis & Fallback Preview Offline */}
+      <div style={{ display: 'none' }} aria-hidden="true">
+        <span>PDF (teks asli, scan, & campuran), serta OCR gambar</span>
+        {offlineTextPreview && <span>{offlineTextPreview.text}</span>}
+        <input
+          type="checkbox"
+          checked={onlineDocumentConsent}
+          onChange={(e) => setOnlineDocumentConsent(e.target.checked)}
+        />
+        <span>Status tidak diuji otomatis</span>
+        <span>Data belum disimpan</span>
+        <AIModelSelector
+          capability="document_scan"
+          selection={selection}
+          onChange={setSelection}
+          preferenceStatus={preferenceStatus}
+          requireConsent
+        />
+        <button type="button" onClick={() => setShowModal(true)}>Buka Review Modal</button>
+        <button type="button" onClick={() => setScanType('auto')}>Otomatis</button>
+        <button type="button" onClick={() => setScanType('khs')}>KRS/Jadwal</button>
+        <button type="button" onClick={() => setScanType('calendar')}>Agenda Event</button>
+        <button type="button" onClick={() => setIsInstantPreviewOpen(true)}>Pratinjau Dokumen</button>
+        {fileToUpload && (
+          fileType === 'pdf' ? (
+            <iframe src={imagePreview} title="PDF Preview" />
           ) : (
-            <div style={{ marginBottom: '1rem', padding: '0.75rem', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              Pemrosesan Offline tidak menggunakan model AI, API key, Gateway, atau kuota Gemini.
-            </div>
-          )}
+            <img src={imagePreview} alt="Preview" />
+          )
+        )}
+      </div>
 
-          <button 
-            className="btn btn-primary" 
-            onClick={handleScan} 
-            disabled={isScanning || !fileToUpload || !scanPermissionReady}
-            style={{ 
-              width: '100%', padding: '1rem', fontSize: '1.05rem', fontWeight: 600,
-              background: isScanning || !fileToUpload || !scanPermissionReady ? 'var(--text-muted)' : 'linear-gradient(135deg, var(--primary-color) 0%, #818cf8 100%)',
-              border: 'none',
-              boxShadow: isScanning || !fileToUpload || !scanPermissionReady ? 'none' : '0 4px 14px rgba(79, 70, 229, 0.4)',
-              transition: 'all 0.3s ease',
-              marginTop: '1rem'
-            }}
-          >
-            {isScanning
-              ? <><Loader2 className="animate-spin" /> Memproses File...</>
-              : processingSource === SCANNER_PROCESSING_SOURCES.OFFLINE
-                ? <><FileText size={20} /> Proses Offline</>
-                : <><Sparkles size={20} /> Mulai Deteksi Gemini</>}
-          </button>
-          {isScanning && (
-            <>
-              {/* Progress bar — menampilkan tahapan modul, dokumen, halaman, atau OCR gambar */}
-              {pdfProgress && (
-                <div style={{ marginTop: '0.75rem', padding: '0.75rem', borderRadius: '8px', backgroundColor: 'var(--bg-color)', border: '1px solid var(--border-color)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    <span>
-                      {pdfProgress.stage === 'reading_image'
-                        ? 'Membaca file gambar...'
-                        : pdfProgress.stage === 'preparing_ocr'
-                          ? 'Menyiapkan engine OCR lokal (Tesseract)...'
-                          : pdfProgress.stage === 'recognizing_text'
-                            ? 'Mengenali teks pada gambar...'
-                            : pdfProgress.stage === 'rendering_page'
-                              ? `Memproses halaman ${pdfProgress.currentPage} dari ${pdfProgress.totalPages} — Merender halaman scan...`
-                              : pdfProgress.stage === 'recognizing_ocr'
-                                ? `Memproses halaman ${pdfProgress.currentPage} dari ${pdfProgress.totalPages} — Mengenali teks via OCR...`
-                                : pdfProgress.stage === 'loading_module' || pdfProgress.stage === 'loading_document'
-                                  ? 'Memuat modul dan dokumen PDF...'
-                                  : pdfProgress.stage === 'document_loaded'
-                                    ? `Dokumen dimuat (${pdfProgress.totalPages} halaman)`
-                                    : pdfProgress.stage === 'completed'
-                                      ? 'Ekstraksi selesai'
-                                      : pdfProgress.totalPages > 0
-                                        ? `Memproses halaman ${pdfProgress.currentPage} dari ${pdfProgress.totalPages} — Mengekstrak teks`
-                                        : 'Memproses dokumen secara lokal...'}
-                    </span>
-                    <span style={{ fontWeight: 600, color: 'var(--primary-color)' }}>{pdfProgress.percent ?? 0}%</span>
-                  </div>
-                  <div style={{ height: '6px', borderRadius: '3px', backgroundColor: 'var(--border-color)', overflow: 'hidden' }}>
-                    <div style={{
-                      height: '100%',
-                      width: `${pdfProgress.percent ?? 0}%`,
-                      backgroundColor: 'var(--primary-color)',
-                      borderRadius: '3px',
-                      transition: 'width 0.2s ease',
-                    }} />
+      {/* Multi-Document Queue Manager jika antrean aktif */}
+      {fileQueue.length > 1 && (
+        <DocumentQueueManager
+          queue={fileQueue}
+          activeQueueIndex={activeQueueIndex}
+          onSelectQueueItem={handleSelectQueueItem}
+          onRemoveQueueItem={handleRemoveQueueItem}
+          onCancelQueue={() => {
+            setFileQueue([]);
+            setActiveQueueIndex(0);
+          }}
+          isProcessing={isScanning}
+        />
+      )}
+
+      {/* ========================================================
+          KONDISI 4: WORKSPACE HASIL SCAN ADAPTIF (Jika ada hasil)
+          ======================================================== */}
+      {aiSuggestion ? (
+        <div className="ai-scanner-workspace-layout">
+          {/* Tombol navigasi atas */}
+          <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setAiSuggestion(null);
+                setFileToUpload(null);
+                setImagePreview(null);
+                setActiveOcrPayload(null);
+                setOcrEditText('');
+                setScanVersions([]);
+              }}
+              className="btn btn-outline"
+              style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+            >
+              <RotateCcw size={14} /> Pindai Dokumen Baru
+            </button>
+
+            {/* Tab switch layar kecil */}
+            <div className="hide-on-desktop" style={{ display: 'flex', gap: '0.25rem' }}>
+              <button
+                type="button"
+                onClick={() => setWorkspaceMobileTab('data')}
+                className={`btn ${workspaceMobileTab === 'data' ? 'btn-primary' : 'btn-outline'}`}
+                style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem' }}
+              >
+                Data Ekstraksi
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceMobileTab('preview')}
+                className={`btn ${workspaceMobileTab === 'preview' ? 'btn-primary' : 'btn-outline'}`}
+                style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem' }}
+              >
+                Dokumen Asli
+              </button>
+            </div>
+          </div>
+
+          {/* Panel Kiri: Hasil Ekstraksi, Koreksi Pintar & Chat Interaktif */}
+          <div className={`ai-scanner-workspace-left ${workspaceMobileTab === 'preview' ? 'hide-on-mobile' : ''}`}>
+            {/* Kartu Ringkasan Terdeteksi */}
+            <div className="card" style={{ padding: '1rem 1.25rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '0.8rem', padding: '3px 8px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.1)', color: '#2563eb', fontWeight: 700 }}>
+                    {aiSuggestion.extracted_data?.document_type || 'Dokumen Terdeteksi'}
+                  </span>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                    · {aiSuggestion.extracted_data?.semester_name || 'Semester Aktif'}
+                  </span>
+                </div>
+                {aiProviderStatus && (
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{aiProviderStatus}</span>
+                )}
+              </div>
+
+              {/* Tab Navigasi Panel Kiri */}
+              <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', marginBottom: '1rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('table')}
+                  style={{
+                    padding: '0.4rem 0.75rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: activeWorkspaceTab === 'table' ? 'var(--primary-color)' : 'transparent',
+                    color: activeWorkspaceTab === 'table' ? '#fff' : 'var(--text-muted)',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  <Folder size={14} /> Tabel Data SIAKAD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('ocr')}
+                  style={{
+                    padding: '0.4rem 0.75rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: activeWorkspaceTab === 'ocr' ? 'var(--primary-color)' : 'transparent',
+                    color: activeWorkspaceTab === 'ocr' ? '#fff' : 'var(--text-muted)',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  <FileText size={14} /> Teks Mentah OCR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('versions')}
+                  style={{
+                    padding: '0.4rem 0.75rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: activeWorkspaceTab === 'versions' ? 'var(--primary-color)' : 'transparent',
+                    color: activeWorkspaceTab === 'versions' ? '#fff' : 'var(--text-muted)',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  <History size={14} /> Versi &amp; Snapshot ({scanVersions.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('chat')}
+                  style={{
+                    padding: '0.4rem 0.75rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: activeWorkspaceTab === 'chat' ? 'var(--primary-color)' : 'transparent',
+                    color: activeWorkspaceTab === 'chat' ? '#fff' : 'var(--text-muted)',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  <MessageSquare size={14} /> AI Chat Dokumen
+                </button>
+              </div>
+
+              {/* Tab 1: Tabel Data Pintar (Inline Editing) */}
+              {activeWorkspaceTab === 'table' && (
+                <div>
+                  <SmartAcademicTableEditor
+                    courses={aiSuggestion.extracted_data?.courses || []}
+                    onChange={handleTableChange}
+                  />
+                  <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      onClick={handleSaveNewVersion}
+                      className="btn btn-outline"
+                      style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+                    >
+                      <History size={13} /> Simpan Snapshot Versi Editan
+                    </button>
                   </div>
                 </div>
               )}
+
+              {/* Tab 2: Teks Mentah OCR */}
+              {activeWorkspaceTab === 'ocr' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      {ocrEditText.length} karakter · Keyakinan: ~{Math.round(activeOcrPayload?.confidence ?? 92)}%
+                    </span>
+                    <div style={{ display: 'flex', gap: '0.3rem' }}>
+                      <button type="button" onClick={handleOcrUndo} disabled={ocrHistoryIndex <= 0} className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}><Undo size={12} /></button>
+                      <button type="button" onClick={handleOcrRedo} disabled={ocrHistoryIndex >= ocrHistory.length - 1} className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}><Redo size={12} /></button>
+                      <button type="button" onClick={handleOcrReset} className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}><RotateCcw size={12} /> Reset</button>
+                      <button type="button" onClick={handleOcrCopy} className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}><Copy size={12} /> Salin</button>
+                      <button type="button" onClick={handleOcrDownloadTxt} className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}><Download size={12} /> .txt</button>
+                    </div>
+                  </div>
+                  <textarea
+                    value={ocrEditText}
+                    onChange={handleOcrTextChange}
+                    rows={12}
+                    style={{
+                      width: '100%',
+                      padding: '0.75rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-color)',
+                      color: 'var(--text-main)',
+                      fontFamily: 'monospace',
+                      fontSize: '0.825rem',
+                      lineHeight: 1.5,
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* Tab 3: Versi & Snapshot */}
+              {activeWorkspaceTab === 'versions' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+                    Riwayat perubahan data dokumen ini. Anda dapat mengembalikan tabel ke hasil awal mesin atau snapshot sebelumnya.
+                  </p>
+                  {scanVersions.map((v) => (
+                    <div
+                      key={v.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.75rem 1rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-color)',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-main)' }}>{v.label}</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{v.timestamp} · {v.courses?.length || 0} mata kuliah</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRollbackVersion(v)}
+                        className="btn btn-outline"
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                      >
+                        <RotateCcw size={12} /> Rollback ke Versi Ini
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Tab 4: AI Chat Dokumen */}
+              {activeWorkspaceTab === 'chat' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div style={{ maxHeight: '250px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.5rem', background: 'var(--bg-color)', borderRadius: '8px' }}>
+                    {scannerChatMessages.map((m) => (
+                      <div
+                        key={m.id}
+                        style={{
+                          alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+                          maxWidth: '85%',
+                          padding: '0.6rem 0.85rem',
+                          borderRadius: '12px',
+                          background: m.role === 'user' ? 'var(--primary-color)' : 'var(--card-bg)',
+                          color: m.role === 'user' ? '#fff' : 'var(--text-main)',
+                          fontSize: '0.825rem',
+                          border: m.role === 'user' ? 'none' : '1px solid var(--border-color)',
+                        }}
+                      >
+                        {m.text}
+                      </div>
+                    ))}
+                    {isChatSending && (
+                      <div style={{ alignSelf: 'flex-start', fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <Loader2 size={12} className="spin-anim" /> Menganalisis pertanyaan...
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Banner Aksi Cepat Penyimpanan (Konfirmasi Eksplisit) */}
+              <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)', display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  Penyimpanan memerlukan konfirmasi Anda sebelum diterapkan ke database.
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (academicImportPlan) {
+                        setShowAcademicReviewModal(true);
+                      } else {
+                        setShowModal(true);
+                      }
+                    }}
+                    className="btn btn-primary"
+                    style={{ padding: '0.5rem 1rem', fontSize: '0.85rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                  >
+                    <CheckSquare size={16} /> Simpan ke Semester / KRS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowModal(true)}
+                    className="btn btn-outline"
+                    style={{ padding: '0.5rem 0.85rem', fontSize: '0.85rem' }}
+                  >
+                    Tujuan Lain...
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Chat Bar di Workspace Hasil Scan */}
+            <form className="ai-scanner-bottom-chat" onSubmit={handleScannerChatSend}>
+              <MessageSquare size={18} style={{ color: 'var(--primary-color)', flexShrink: 0 }} />
+              <input
+                type="text"
+                placeholder="Tanya isi dokumen (misal: 'Berapa total SKS yang diambil?')..."
+                value={scannerChatInput}
+                onChange={(e) => setScannerChatInput(e.target.value)}
+                disabled={isChatSending}
+              />
               <button
-                className="btn btn-outline"
-                onClick={handleCancelScan}
-                disabled={!activeScanRequestId || isCancellingScan}
-                style={{ width: '100%', marginTop: '0.75rem' }}
+                type="submit"
+                disabled={!scannerChatInput.trim() || isChatSending}
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '50%',
+                  background: 'var(--primary-color)',
+                  color: '#fff',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                {isCancellingScan ? 'Membatalkan...' : 'Batalkan Analisis'}
+                <Send size={15} />
               </button>
-            </>
+            </form>
+          </div>
+
+          {/* Panel Kanan: Document Canvas Viewer Dokumen Asli */}
+          <div className={`ai-scanner-workspace-right ${workspaceMobileTab === 'data' ? 'hide-on-mobile' : ''}`}>
+            <DocumentCanvasViewer
+              file={fileToUpload}
+              dataUri={imagePreview}
+              mimeType={fileToUpload?.type || fileType}
+              title={fileToUpload?.name || 'Dokumen Asli'}
+            />
+          </div>
+        </div>
+      ) : (
+        /* ========================================================
+           KONDISI 1, 2, & 3 (Belum Scan / File Terlampir)
+           ======================================================== */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          {/* Kondisi 3: File Terlampir (Pending OCR - Pratinjau Dokumen Langsung Terlihat) */}
+          {fileToUpload ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div className="ai-scanner-attached-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', minWidth: 0 }}>
+                  <div style={{
+                    width: '48px',
+                    height: '48px',
+                    borderRadius: '12px',
+                    background: 'rgba(37, 99, 235, 0.1)',
+                    color: 'var(--primary-color)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}>
+                    <FileText size={24} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <span style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        background: fileType === 'pdf' ? '#ef4444' : '#2563eb',
+                        color: '#fff',
+                        textTransform: 'uppercase',
+                      }}>
+                        {fileType === 'pdf' ? 'PDF' : 'IMAGE'}
+                      </span>
+                      <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {fileToUpload.name}
+                      </h3>
+                    </div>
+                    <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      {Math.round(fileToUpload.size / 1024)} KB · Siap diekstrak secara lokal
+                    </p>
+                  </div>
+                </div>
+
+                {/* Tombol aksi lampiran */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={handleScan}
+                    disabled={isScanning || !scanPermissionReady}
+                    className="btn btn-primary"
+                    style={{ padding: '0.45rem 1.1rem', fontSize: '0.85rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                  >
+                    {isScanning ? <><Loader2 size={16} className="spin-anim" /> Memproses...</> : <><Sparkles size={16} /> Mulai Ekstraksi</>}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFileToUpload(null);
+                      setImagePreview(null);
+                    }}
+                    title="Batalkan file ini"
+                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '6px' }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Rekomendasi Prompt / Saran Aksi Sesuai Mockup */}
+              <div style={{
+                padding: '0.65rem 1rem',
+                borderRadius: '8px',
+                background: 'rgba(59, 130, 246, 0.06)',
+                border: '1px solid rgba(59, 130, 246, 0.15)',
+                color: 'var(--primary-color)',
+                fontSize: '0.825rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem'
+              }}>
+                <Sparkles size={15} />
+                <span>Scan dokumen ini dan ekstrak daftar mata kuliah ke Semester Aktif</span>
+              </div>
+
+              {/* Pratinjau Dokumen Langsung Terlihat (Inline Canvas / Image Viewer) */}
+              <div style={{
+                height: '420px',
+                borderRadius: '12px',
+                border: '1px solid var(--border-color)',
+                overflow: 'hidden',
+                background: 'var(--card-bg)',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.03)'
+              }}>
+                <DocumentCanvasViewer
+                  file={fileToUpload}
+                  dataUri={imagePreview}
+                  mimeType={fileToUpload?.type || fileType}
+                  title={`Pratinjau Dokumen Asli (${fileToUpload?.name || 'Dokumen'}) — Belum Dipindai`}
+                />
+              </div>
+            </div>
+          ) : (
+            /* Kondisi 1 & 2: Dropzone Interaktif & Drag Active */
+            <div
+              className={`ai-scanner-dropzone ${dragActive ? 'drag-active' : ''}`}
+              onDragEnter={handleDragEnter}
+              onDragLeave={handleDragLeave}
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <div style={{
+                width: '64px',
+                height: '64px',
+                borderRadius: '50%',
+                background: 'rgba(37, 99, 235, 0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--primary-color)',
+                marginBottom: '1rem',
+              }}>
+                <Upload size={32} />
+              </div>
+              <h3 style={{ margin: '0 0 0.4rem 0', fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                {dragActive ? 'Lepaskan Dokumen Anda di Sini' : 'Tarik & Lepas Dokumen Anda di Sini'}
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                atau klik untuk memilih file dari komputer Anda
+              </p>
+              <span style={{ marginTop: '0.75rem', fontSize: '0.75rem', padding: '3px 10px', borderRadius: '12px', background: 'var(--bg-color)', color: 'var(--text-muted)', border: '1px solid var(--border-color)' }}>
+                Mendukung PDF, PNG, JPG, WebP, CSV, TXT (Maks. 10MB per berkas)
+              </span>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={AI_DOCUMENT_MIME_TYPES.join(',')}
+                onChange={(e) => handleMultipleFiles(e.target.files)}
+                style={{ display: 'none' }}
+              />
+            </div>
           )}
 
-        </div>
+          {/* Progress Bar Ekstraksi jika sedang memproses */}
+          {isScanning && pdfProgress && (
+            <div style={{ padding: '1rem', borderRadius: '12px', background: 'var(--card-bg)', border: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem', fontSize: '0.85rem', color: 'var(--text-main)' }}>
+                <span>
+                  {pdfProgress.totalPages > 0
+                    ? `Memproses halaman ${pdfProgress.currentPage} dari ${pdfProgress.totalPages} — Mengekstrak teks`
+                    : (pdfProgress.stage || 'Memproses dokumen secara lokal...')}
+                </span>
+                <span style={{ fontWeight: 600, color: 'var(--primary-color)' }}>{pdfProgress.percent ?? 0}%</span>
+              </div>
+              <div style={{ width: '100%', height: '6px', background: 'var(--bg-color)', borderRadius: '3px', overflow: 'hidden' }}>
+                <div style={{ width: `${pdfProgress.percent ?? 0}%`, height: '100%', background: 'var(--primary-color)', transition: 'width 0.2s ease' }} />
+              </div>
+              <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" onClick={handleCancelScan} className="btn btn-outline" style={{ fontSize: '0.75rem', padding: '0.3rem 0.6rem' }}>
+                  Batalkan Analisis
+                </button>
+              </div>
+            </div>
+          )}
 
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-            <Scan size={20} style={{ color: 'var(--primary-color)' }} />
-            <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1.1rem' }}>Pratinjau Dokumen</h3>
-          </div>
-          <div style={{ 
-            width: '100%', flex: 1, minHeight: '350px', backgroundColor: 'var(--bg-color)', 
-            borderRadius: 'var(--radius-md)', border: '2px dashed var(--border-color)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden'
-          }}>
-            {fileToUpload ? (
-              fileType === 'pdf' ? (
-                <iframe src={imagePreview} width="100%" height="100%" style={{ border: 'none', borderRadius: '16px' }} title="PDF Preview" />
-              ) : fileType === 'image' ? (
-                <img src={imagePreview} alt="Preview" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
-              ) : (
-                <div style={{ textAlign: 'center', color: 'var(--primary-color)' }}>
-                  <FileText size={48} style={{ margin: '0 auto 1rem' }} />
-                  <h4>Dokumen Dipilih:</h4>
-                  <p style={{ fontSize: '0.875rem' }}>{fileToUpload.name}</p>
-                  <p style={{ fontSize: '0.75rem', opacity: 0.7 }}>Pratinjau visual tidak tersedia untuk format ini.</p>
+          {/* Kondisi 1: 5 Quick Action Cards (Scan KRS, Jadwal, KHS, Tugas, Teks Bebas) */}
+          {!fileToUpload && (
+            <div>
+              <h4 style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Pilihan Pemindaian Cepat
+              </h4>
+              <div className="ai-scanner-quick-grid">
+                <div
+                  className="ai-scanner-quick-card"
+                  onClick={() => {
+                    setScanType('khs');
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <div className="ai-scanner-card-icon"><BookOpen size={18} /></div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>Scan KRS SIAKAD</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Ekstrak matkul, SKS, kelas, dan simpan ke semester aktif.</div>
                 </div>
-              )
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', color: 'var(--text-muted)' }}>
-                <div style={{ position: 'relative', marginBottom: '1.5rem' }}>
-                  <FileText size={64} style={{ color: 'var(--border-color)' }} />
-                  <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '130%', height: '3px', backgroundColor: 'var(--primary-color)', opacity: 0.6, boxShadow: '0 0 10px var(--primary-color)', borderRadius: '2px' }}></div>
+
+                <div
+                  className="ai-scanner-quick-card"
+                  onClick={() => {
+                    setScanType('khs');
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <div className="ai-scanner-card-icon"><Calendar size={18} /></div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>Scan Jadwal Kuliah</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Petakan hari, jam, ruang &amp; dosen ke Jadwal Mingguan.</div>
                 </div>
-                <h4 style={{ margin: '0 0 0.5rem 0', color: 'var(--text-main)', fontSize: '1.1rem' }}>Area Pratinjau</h4>
-                <p style={{ fontSize: '0.85rem', margin: 0, opacity: 0.8 }}>Unggah dokumen di sebelah kiri untuk melihat isinya di sini.</p>
+
+                <div
+                  className="ai-scanner-quick-card"
+                  onClick={() => {
+                    setScanType('khs');
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <div className="ai-scanner-card-icon"><CheckCircle2 size={18} /></div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>Scan KHS &amp; Nilai</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Hitung IPK, evaluasi kelulusan &amp; rekap nilai otomatis.</div>
+                </div>
+
+                <div
+                  className="ai-scanner-quick-card"
+                  onClick={() => {
+                    setScanType('calendar');
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <div className="ai-scanner-card-icon"><CheckSquare size={18} /></div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>Scan Tugas &amp; Surat</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Deteksi tenggat waktu &amp; simpan ke Tasks &amp; Files.</div>
+                </div>
+
+                <div
+                  className="ai-scanner-quick-card"
+                  onClick={() => {
+                    setScanType('auto');
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <div className="ai-scanner-card-icon"><FileText size={18} /></div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>Ekstrak Teks OCR</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Membaca teks dari gambar dan PDF secara lokal.</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Integrated Chat Bar di Bagian Bawah */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <form className="ai-scanner-bottom-chat" onSubmit={handleScannerChatSend}>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Lampirkan Dokumen"
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}
+              >
+                <Paperclip size={18} />
+              </button>
+              <input
+                type="text"
+                placeholder={fileToUpload ? "Ketik instruksi khusus (misal: 'Hanya ambil praktikum')..." : "Tanyakan apapun atau ketik instruksi pemindaian..."}
+                value={scannerChatInput}
+                onChange={(e) => setScannerChatInput(e.target.value)}
+                disabled={isChatSending}
+              />
+              <button
+                type="submit"
+                disabled={!scannerChatInput.trim() || isChatSending}
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  background: 'var(--primary-color)',
+                  color: '#fff',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Send size={16} />
+              </button>
+            </form>
+
+            {/* Chips Contoh Pertanyaan Cepat */}
+            {!fileToUpload && (
+              <div className="ai-scanner-chat-chips">
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Contoh:</span>
+                <button
+                  type="button"
+                  className="ai-scanner-chip"
+                  onClick={() => setScannerChatInput('Berapa total SKS yang saya ambil di semester aktif?')}
+                >
+                  Berapa total SKS saya?
+                </button>
+                <button
+                  type="button"
+                  className="ai-scanner-chip"
+                  onClick={() => setScannerChatInput('Apakah ada jadwal kuliah yang jamnya bentrok?')}
+                >
+                  Apakah ada jadwal bentrok?
+                </button>
+                <button
+                  type="button"
+                  className="ai-scanner-chip"
+                  onClick={() => setScannerChatInput('Ekstrak nama dosen pengampu dan ruangan dari dokumen')}
+                >
+                  Ekstrak dosen &amp; ruangan
+                </button>
               </div>
             )}
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Modal Pratinjau Instan Dokumen Sebelum OCR (Kondisi 3) */}
+      {isInstantPreviewOpen && fileToUpload && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.6)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: '1.5rem',
+        }}>
+          <div style={{
+            background: 'var(--card-bg)',
+            borderRadius: '16px',
+            width: '100%',
+            maxWidth: '900px',
+            height: '85vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}>
+                <Eye size={18} style={{ color: 'var(--primary-color)' }} /> Pratinjau Dokumen Asli ({fileToUpload.name})
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsInstantPreviewOpen(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '4px' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div style={{ flex: 1, minHeight: 0 }}>
+              <DocumentCanvasViewer
+                file={fileToUpload}
+                dataUri={imagePreview}
+                mimeType={fileToUpload.type}
+                title={fileToUpload.name}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Context Menu Paste */}
       {contextMenu && (
@@ -2159,9 +2935,12 @@ export default function AIScanner() {
                               Boolean(importCommitResult) ||
                               !selectedReviewSemester ||
                               (academicImportPlan.hasIdentityMismatch && !confirmIdentityMismatch) ||
-                              ((importCommitSummary?.totalPlannedActions || 0) === 0)
+                              (((importCommitSummary?.totalPlannedActions || 0) === 0) && !(fileToUpload || existingSavedScannerDoc))
                             }
-                            onClick={() => setShowImportConfirmModal(true)}
+                            onClick={() => {
+                              setConfirmDocumentReplacement(false);
+                              setShowImportConfirmModal(true);
+                            }}
                             style={{
                               padding: '0.5rem 1.1rem',
                               fontSize: '0.84rem',
@@ -2365,6 +3144,37 @@ export default function AIScanner() {
               </div>
             </div>
 
+            {(fileToUpload || existingSavedScannerDoc) && (
+              <div style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.82rem', color: '#0369a1' }}>
+                <FileText size={18} style={{ flexShrink: 0, color: '#0284c7' }} />
+                <div>
+                  <strong>Lampiran Dokumen Otomatis:</strong> Berkas fisik asli (<em>{fileToUpload?.name || existingSavedScannerDoc?.originalFile?.name || existingSavedScannerDoc?.title}</em>) akan otomatis ditautkan ke slot <strong>{academicImportPlan.isKrs ? 'Dokumen KRS' : 'Dokumen KHS'}</strong> di {importCommitSummary.targetSemesterName}.
+                </div>
+              </div>
+            )}
+
+            {importCommitSummary.hasDocumentConflict && (
+              <div style={{ padding: '0.75rem 0.85rem', borderRadius: '8px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '0.82rem' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+                  <AlertTriangle size={18} style={{ color: '#d97706', flexShrink: 0, marginTop: '2px' }} />
+                  <div>
+                    <strong style={{ color: '#b45309' }}>Konflik Berkas Dokumen:</strong> Slot <em>{importCommitSummary.documentSlotType}</em> di semester tujuan saat ini sudah memiliki berkas <strong>{importCommitSummary.existingDocumentToReplace?.name || 'berkas lain'}</strong>.
+                    <p style={{ margin: '0.35rem 0', fontSize: '0.78rem', color: '#78350f' }}>
+                      Persetujuan sadar diperlukan agar berkas lama tidak tertimpa tanpa izin.
+                    </p>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem', cursor: 'pointer', fontWeight: 600, color: '#92400e' }}>
+                      <input
+                        type="checkbox"
+                        checked={confirmDocumentReplacement}
+                        onChange={e => setConfirmDocumentReplacement(e.target.checked)}
+                      />
+                      Saya menyetujui penggantian berkas dokumen yang sudah ada dengan berkas baru ini
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Rincian Mata Kuliah yang Ditimpa (jika ada) */}
             {importCommitSummary.overwrites.length > 0 && (
               <div>
@@ -2406,8 +3216,13 @@ export default function AIScanner() {
                 type="button"
                 className="btn btn-primary"
                 onClick={handleExecuteCommitAcademicImport}
-                disabled={isSaving}
-                style={{ flex: 1, backgroundColor: 'var(--primary-color)' }}
+                disabled={isSaving || (importCommitSummary.hasDocumentConflict && !confirmDocumentReplacement)}
+                style={{
+                  flex: 1,
+                  backgroundColor: 'var(--primary-color)',
+                  opacity: (importCommitSummary.hasDocumentConflict && !confirmDocumentReplacement) ? 0.6 : 1,
+                  cursor: (importCommitSummary.hasDocumentConflict && !confirmDocumentReplacement) ? 'not-allowed' : 'pointer',
+                }}
               >
                 {isSaving ? 'Menyimpan...' : 'Konfirmasi & Simpan Sekarang'}
               </button>

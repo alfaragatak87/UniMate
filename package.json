@@ -27,6 +27,7 @@
       "gateway/**/*",
       "shared/ai/**/*",
       "shared/credentials/**/*",
+      "shared/office/**/*",
       "!**/credentials/ai-credentials*.enc.json",
       "!**/credentials/.*.tmp",
       "package.json"
@@ -57,8 +58,10 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/ind": "1.0.0",
+    "docx-preview": "^0.4.1",
     "firebase": "^12.15.0",
     "html2pdf.js": "^0.14.0",
+    "katex": "^0.19.1",
     "lucide-react": "^1.23.0",
     "papaparse": "^5.5.4",
     "pdfjs-dist": "6.4.299",

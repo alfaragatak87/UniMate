@@ -150,7 +150,8 @@ test('startup dan packaging mempertahankan identitas, origin, session, dan file 
   for (const forbidden of ['apiKey', 'ciphertext', 'csrfToken', 'Bearer ', 'gatewayToken', 'sessionCookie']) {
     assert.equal(`${preloadSource}\n${preloadBridgeSource}`.includes(forbidden), false, `unsafe_preload_${forbidden}`);
   }
-  assert.match(mainSource, /registerCredentialHandlers\(\{[\s\S]*?mutationsEnabled:\s*true,[\s\S]*?allowedMutationProviders:\s*\['gemini'\]/u);
+  assert.match(mainSource, /registerCredentialHandlers\(\{[\s\S]*?mutationsEnabled:\s*true,[\s\S]*?allowedMutationProviders:\s*\[\.\.\.CREDENTIAL_MUTATION_PROVIDERS\]/u);
+  assert.match(mainSource, /CREDENTIAL_MUTATION_PROVIDERS = Object\.freeze\(\['gemini', 'nvidia'\]\)/u);
   assert.equal(mainSource.includes('createIpcSenderPolicy'), true);
   assert.equal(mainSource.includes('contextIsolation: true'), true);
   assert.equal(mainSource.includes('nodeIntegration: false'), true);

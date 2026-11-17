@@ -1,18 +1,22 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { User, Settings as SettingsIcon, RefreshCw } from 'lucide-react';
+import { User, Settings as SettingsIcon, RefreshCw, Trophy } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+
+const PROFILE_FIELD_COUNT = 8;
 
 export default function ProfileBadge() {
   const { userName, instansiNickname, semesterProfile: semester, profilePicture, tasks, fullName, nim, instansi, jurusan, academicCalendar } = useAppContext();
 
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
+  const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const menuId = useId();
 
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
         setIsOpen(false);
       }
     };
@@ -20,29 +24,40 @@ export default function ProfileBadge() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const closeAndFocusTrigger = () => {
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'Escape' && isOpen) {
+      event.stopPropagation();
+      closeAndFocusTrigger();
+    }
+  };
+
+  // Menutup saat fokus keyboard pindah keluar dari tombol dan menunya.
+  const handleBlur = (event) => {
+    if (isOpen && !containerRef.current?.contains(event.relatedTarget)) setIsOpen(false);
+  };
+
   const completedTasksCount = tasks.filter(t => t.done === true || t.status === 'done').length;
   const isGoldFrame = completedTasksCount >= 3;
 
-  const getProfileCompletionData = () => {
-    let filledFields = 0;
-    const totalFields = 8;
-    if (userName && userName !== 'Mahasiswa') filledFields++;
-    if (fullName && fullName.trim() !== '') filledFields++;
-    if (nim && nim.trim() !== '') filledFields++;
-    if (instansi && instansi.trim() !== '') filledFields++;
-    if (jurusan && jurusan.trim() !== '') filledFields++;
-    if (academicCalendar.krs && academicCalendar.krs !== '') filledFields++;
-    if (academicCalendar.uts && academicCalendar.uts !== '') filledFields++;
-    if (academicCalendar.uas && academicCalendar.uas !== '') filledFields++;
-
-    let status = 'yellow';
-    if (filledFields === 0) status = 'red';
-    if (filledFields === totalFields) status = 'green';
-    return status;
-  };
-
-  const status = getProfileCompletionData();
-  const statusColor = status === 'red' ? '#ef4444' : status === 'yellow' ? '#eab308' : '#22c55e';
+  const calendar = academicCalendar ?? {};
+  const filledFields = [
+    userName && userName !== 'Mahasiswa',
+    fullName && fullName.trim() !== '',
+    nim && nim.trim() !== '',
+    instansi && instansi.trim() !== '',
+    jurusan && jurusan.trim() !== '',
+    calendar.krs,
+    calendar.uts,
+    calendar.uas,
+  ].filter(Boolean).length;
+  // Kelengkapan profil dinyatakan dengan teks (bukan hanya warna cincin avatar).
+  const completionText = filledFields === PROFILE_FIELD_COUNT ? 'Profil lengkap' : `Profil ${filledFields} dari ${PROFILE_FIELD_COUNT} terisi`;
+  const roleText = instansiNickname ? instansiNickname : `Semester ${semester}`;
 
   const handleNavigate = (path) => {
     navigate(path);
@@ -50,52 +65,49 @@ export default function ProfileBadge() {
   };
 
   return (
-    <div className="profile-container" ref={dropdownRef} style={{ position: 'relative' }}>
-      <div className="profile-badge" onClick={() => setIsOpen(!isOpen)} title="Menu Profil" style={{ cursor: 'pointer' }}>
-        <div className="profile-info">
+    <div className="profile-container" ref={containerRef} onKeyDown={handleKeyDown} onBlur={handleBlur}>
+      <button
+        type="button"
+        ref={triggerRef}
+        className="profile-badge"
+        onClick={() => setIsOpen(!isOpen)}
+        title="Menu Profil"
+        aria-label={`${userName} ${roleText}, menu profil. ${completionText}.`}
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? menuId : undefined}
+      >
+        <span className="profile-info">
           <span className="profile-name">{userName}</span>
-          <span className="profile-role">{instansiNickname ? instansiNickname : `Semester ${semester}`}</span>
-        </div>
-        <div className={`profile-avatar ${isGoldFrame ? 'gold-frame-container' : ''}`} style={{ overflow: 'visible' }}>
-          <div className={`profile-avatar-inner ${isGoldFrame ? 'gold-frame' : ''}`} style={{ 
-            width: '36px', height: '36px', borderRadius: '50%', overflow: 'hidden', 
-            display: 'flex', justifyContent: 'center', alignItems: 'center', 
-            background: 'var(--primary-color)', color: 'white',
-            boxShadow: `0 0 0 2px var(--bg-color), 0 0 0 4px ${statusColor}`
-          }}>
+          <span className="profile-role">{roleText}</span>
+        </span>
+        <span className={`profile-avatar${isGoldFrame ? ' gold-frame-container' : ''}`}>
+          <span className={`profile-avatar-inner${isGoldFrame ? ' gold-frame' : ''}`}>
             {profilePicture ? (
-              <img src={profilePicture} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              <img src={profilePicture} alt="" className="profile-avatar-img" />
             ) : (
-              <User size={20} />
+              <User size={20} aria-hidden="true" />
             )}
-          </div>
-        </div>
-      </div>
+          </span>
+          {isGoldFrame && <Trophy size={12} className="profile-trophy" aria-hidden="true" />}
+        </span>
+      </button>
 
       {isOpen && (
-        <div className="profile-dropdown" style={{ width: '220px', padding: '0.5rem' }}>
-          <button 
-            className="dropdown-item" 
-            onClick={() => handleNavigate('/profile')}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%', padding: '0.75rem', border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', borderRadius: '8px', color: 'var(--text-main)', fontSize: '0.9rem' }}
-          >
-            <User size={16} style={{ color: 'var(--primary-color)' }} />
+        <div id={menuId} className="profile-dropdown">
+          <p className="profile-completion">
+            {completionText}
+            {isGoldFrame && <span className="profile-completion-extra">Bingkai emas aktif: tiga tugas selesai.</span>}
+          </p>
+          <button type="button" className="dropdown-item profile-dropdown-item" onClick={() => handleNavigate('/profile')}>
+            <User size={16} aria-hidden="true" />
             Profil Saya
           </button>
-          <button 
-            className="dropdown-item" 
-            onClick={() => handleNavigate('/sync')}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%', padding: '0.75rem', border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', borderRadius: '8px', color: 'var(--text-main)', fontSize: '0.9rem' }}
-          >
-            <RefreshCw size={16} style={{ color: 'var(--primary-color)' }} />
+          <button type="button" className="dropdown-item profile-dropdown-item" onClick={() => handleNavigate('/sync')}>
+            <RefreshCw size={16} aria-hidden="true" />
             Device Sync
           </button>
-          <button 
-            className="dropdown-item" 
-            onClick={() => handleNavigate('/settings')}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%', padding: '0.75rem', border: 'none', background: 'none', textAlign: 'left', cursor: 'pointer', borderRadius: '8px', color: 'var(--text-main)', fontSize: '0.9rem' }}
-          >
-            <SettingsIcon size={16} style={{ color: 'var(--primary-color)' }} />
+          <button type="button" className="dropdown-item profile-dropdown-item" onClick={() => handleNavigate('/settings')}>
+            <SettingsIcon size={16} aria-hidden="true" />
             Settings
           </button>
         </div>

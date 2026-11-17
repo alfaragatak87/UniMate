@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { registerElectronTestLock } from './helpers/electronLock.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -70,23 +71,10 @@ function createStorage(semesters = [], tasks = []) {
   };
 }
 
+const electronTestLock = registerElectronTestLock({ lockPath: electronTestLockPath });
+
 async function acquireElectronLock() {
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    try {
-      await fs.mkdir(electronTestLockPath);
-      let released = false;
-      return async () => {
-        if (released) return;
-        released = true;
-        await fs.rm(electronTestLockPath, { recursive: true, force: true });
-      };
-    } catch (err) {
-      if (err.code !== 'EEXIST') throw err;
-      await new Promise(r => setTimeout(r, 100));
-    }
-  }
-  throw new Error('electron_lock_timeout');
+  return electronTestLock.acquire();
 }
 
 test('B5B-2.1: Adapter memory mendukung store files dan document_texts', async () => {

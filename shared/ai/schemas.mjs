@@ -1,5 +1,6 @@
 import {
   AI_ACCESS_MODE_VALUES,
+  AI_ACTIVE_PROVIDERS,
   AI_CAPABILITIES,
   AI_CAPABILITY_VALUES,
   AI_COMPLEXITY_LEVEL_VALUES,
@@ -26,6 +27,32 @@ export const CHAT_INPUT_SCHEMA = Object.freeze({
   properties: {
     message: { type: 'string', minLength: 1, maxLength: AI_LIMITS.CHAT_MESSAGE_CHARACTERS },
     locale: { type: 'string', minLength: 2, maxLength: 32 },
+    history: {
+      type: 'array',
+      maxItems: AI_LIMITS.CHAT_HISTORY_MESSAGES,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['role', 'content'],
+        properties: {
+          role: { type: 'string', enum: ['user', 'assistant'] },
+          content: { type: 'string', minLength: 1, maxLength: AI_LIMITS.CHAT_HISTORY_MESSAGE_CHARACTERS },
+        },
+      },
+    },
+    attachments: {
+      type: 'array',
+      maxItems: AI_LIMITS.CHAT_ATTACHMENTS,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'text'],
+        properties: {
+          name: { type: 'string', minLength: 1, maxLength: AI_LIMITS.CHAT_ATTACHMENT_NAME_CHARACTERS },
+          text: { type: 'string', minLength: 1, maxLength: AI_LIMITS.CHAT_ATTACHMENT_CHARACTERS },
+        },
+      },
+    },
   },
 });
 
@@ -91,7 +118,7 @@ export const AI_REQUEST_SCHEMA = Object.freeze({
       properties: {
         mode: { type: 'string', enum: AI_SELECTION_MODE_VALUES },
         complexity: { type: 'string', enum: AI_COMPLEXITY_LEVEL_VALUES },
-        provider: { const: 'gemini' },
+        provider: { type: 'string', enum: AI_ACTIVE_PROVIDERS },
         modelId: { type: 'string', enum: AI_SELECTABLE_MODEL_IDS },
         accessMode: { type: 'string', enum: AI_ACCESS_MODE_VALUES },
         allowModelFallback: { const: false },

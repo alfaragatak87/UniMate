@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, safeStorage, screen } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } = require('electron');
 const path = require('path');
 const { createCredentialStartup } = require('./credentials/credentialStartup.cjs');
 const { createCredentialController } = require('./credentials/credentialController.cjs');
@@ -7,10 +7,14 @@ const { createAIBudgetController } = require('./ai/budgetController.cjs');
 const { createAIGatewayStartup } = require('./ai/gatewayStartup.cjs');
 const { createAIQuotaStartup } = require('./ai/quotaStartup.cjs');
 const { createAIPreferenceStartup } = require('./ai/preferenceStartup.cjs');
+const { createAIProviderSettingsStore } = require('./ai/providerSettingsStore.cjs');
 const { registerAIHandlers } = require('./ipc/aiHandlers.cjs');
+const { registerProviderSettingsHandlers } = require('./ipc/providerSettingsHandlers.cjs');
 const { registerAIBudgetHandlers } = require('./ipc/budgetHandlers.cjs');
 const { registerCredentialHandlers } = require('./ipc/credentialHandlers.cjs');
 const { registerAIPreferenceHandlers } = require('./ipc/preferenceHandlers.cjs');
+const { OFFICE_IPC_CHANNELS, registerOfficeHandlers } = require('./ipc/officeHandlers.cjs');
+const { WORKSPACE_DIRECTORY_NAME, createOfficeWorkspace } = require('./office/officeWorkspace.cjs');
 const { createIpcSenderPolicy } = require('./security/ipcSenderPolicy.cjs');
 const { installWindowSecurityPolicy } = require('./security/windowSecurityPolicy.cjs');
 
@@ -25,13 +29,24 @@ const aiPreferenceStartup = createAIPreferenceStartup({
   app,
   getQuotaRuntime: () => aiQuotaStartup.getRuntimeForMainProcess(),
 });
+// Dibuat setelah app siap (butuh userData). ID model NVIDIA dibaca saat setiap request.
+let aiProviderSettingsStore = null;
+// Folder kerja sementara untuk membuka berkas Office di aplikasi bawaan; null bila gagal disiapkan.
+let officeWorkspace = null;
 const aiGatewayStartup = createAIGatewayStartup({
   enabled: true,
   enabledCapabilities: ['chat', 'document_scan'],
   getCredentialRuntime: () => credentialStartup.getRuntimeForMainProcess(),
   getBudgetRuntime: () => aiBudgetStartup.getRuntimeForMainProcess(),
   getQuotaRuntime: () => aiQuotaStartup.getRuntimeForMainProcess(),
+  providerOptions: {
+    getNvidiaModel: () => aiProviderSettingsStore.getNvidiaModel(),
+  },
 });
+
+const CREDENTIAL_PROVIDER_LABELS = Object.freeze({ openai: 'OpenAI', gemini: 'Gemini', nvidia: 'NVIDIA NIM' });
+// OpenAI disiapkan tetapi belum aktif: kuncinya belum boleh disimpan dari UI.
+const CREDENTIAL_MUTATION_PROVIDERS = Object.freeze(['gemini', 'nvidia']);
 
 const CONFIRMATION_COPY = Object.freeze({
   configure: Object.freeze({ title: 'Konfigurasi Credential', action: 'Simpan credential' }),
@@ -41,11 +56,11 @@ const CONFIRMATION_COPY = Object.freeze({
 
 async function confirmCredentialMutation({ action, provider }) {
   const copy = CONFIRMATION_COPY[action];
-  if (!copy || !['openai', 'gemini'].includes(provider) || !mainWindow || mainWindow.isDestroyed()) return false;
+  if (!copy || !CREDENTIAL_MUTATION_PROVIDERS.includes(provider) || !mainWindow || mainWindow.isDestroyed()) return false;
   const result = await dialog.showMessageBox(mainWindow, {
     type: 'warning',
     title: copy.title,
-    message: `${copy.action} ${provider === 'openai' ? 'OpenAI' : 'Gemini'}?`,
+    message: `${copy.action} ${CREDENTIAL_PROVIDER_LABELS[provider]}?`,
     detail: 'Credential hanya disimpan oleh backend Electron dan tidak dapat dibaca kembali dari aplikasi.',
     buttons: ['Batal', copy.action],
     cancelId: 0,
@@ -153,8 +168,16 @@ function initializeSecureIpc() {
       senderPolicy,
       credentialController,
       mutationsEnabled: true,
-      allowedMutationProviders: ['gemini'],
+      allowedMutationProviders: [...CREDENTIAL_MUTATION_PROVIDERS],
     }));
+    if (aiProviderSettingsStore !== null) {
+      secureIpcRegistrations.push(registerProviderSettingsHandlers({
+        ipcMain,
+        senderPolicy,
+        settingsStore: aiProviderSettingsStore,
+        credentialService: credentialRuntime.service,
+      }));
+    }
   }
   const budgetRuntime = aiBudgetStartup.getRuntimeForMainProcess();
   if (budgetRuntime?.guard) {
@@ -182,6 +205,19 @@ function initializeSecureIpc() {
     senderPolicy,
     gatewayRuntime: aiGatewayStartup,
   }));
+  if (officeWorkspace !== null) {
+    secureIpcRegistrations.push(registerOfficeHandlers({
+      ipcMain,
+      senderPolicy,
+      workspace: officeWorkspace,
+    }));
+  }
+}
+
+// Memberi tahu renderer bahwa berkas yang dibuka di aplikasi Office sudah disimpan ulang (hanya id sesi dan nama).
+function notifyOfficeFileChanged(info) {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
+  mainWindow.webContents.send(OFFICE_IPC_CHANNELS.CHANGED, { sessionId: info.sessionId, fileName: info.fileName });
 }
 
 function disposeSecureIpc() {
@@ -254,6 +290,24 @@ app.whenReady().then(async () => {
   await aiBudgetStartup.initialize();
   await aiQuotaStartup.initialize();
   await aiPreferenceStartup.initialize();
+  try {
+    const store = createAIProviderSettingsStore({ directoryPath: app.getPath('userData') });
+    await store.load();
+    aiProviderSettingsStore = store;
+  } catch {
+    aiProviderSettingsStore = null;
+  }
+  try {
+    const workspace = createOfficeWorkspace({
+      rootDirectory: path.join(app.getPath('userData'), WORKSPACE_DIRECTORY_NAME),
+      openPath: target => shell.openPath(target),
+      onChanged: notifyOfficeFileChanged,
+    });
+    await workspace.initialize();
+    officeWorkspace = workspace;
+  } catch {
+    officeWorkspace = null;
+  }
   await aiGatewayStartup.initialize();
   createWindow();
 
@@ -268,5 +322,7 @@ app.on('window-all-closed', function () {
 
 app.once('before-quit', () => {
   disposeSecureIpc();
+  // Menghapus salinan sementara berkas Office; sisa yang gagal terhapus dibersihkan saat startup berikutnya.
+  void officeWorkspace?.dispose();
   void aiGatewayStartup.stop();
 });

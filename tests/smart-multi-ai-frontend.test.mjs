@@ -16,8 +16,10 @@ test('selector reusable menyediakan Otomatis, Manual, kategori, alasan, kuota, d
   for (const label of ['Ringan', 'Sedang', 'Berat', 'reason', 'quotaSummary', 'freeTierDataConsent']) {
     assert.equal(component.includes(label), true, label);
   }
-  assert.match(component, /Bukan sisa kuota Google secara real-time/u);
-  assert.match(component, /kebijakan penggunaan data Google/u);
+  // Teks privasi dan kuota mengikuti provider model aktif, bukan Google secara tetap.
+  assert.match(component, /Bukan sisa kuota provider secara real-time/u);
+  assert.match(component, /kebijakan penggunaan data \{providerName\}/u);
+  assert.match(component, /AI hanya tersedia di aplikasi desktop UniMate/u);
   assert.equal(component.includes('dangerouslySetInnerHTML'), false);
   assert.match(styles, /@media \(max-width: 560px\)/u);
 });
@@ -63,7 +65,7 @@ test('Settings menyimpan preferensi metadata dan backend tetap terbatas pada Cha
   ]);
   assert.match(settings, /preferenceService\.update\(preferenceDraft\)/u);
   assert.match(settings, /Preferensi ini tidak menyimpan prompt, dokumen, credential/u);
-  assert.match(settings, /Gemini utama/u);
+  assert.match(settings, /tanpa fallback otomatis antar provider/u);
   assert.match(main, /createAIGatewayStartup\(\{[\s\S]*?enabled:\s*true/u);
   assert.match(main, /enabledCapabilities:\s*\['chat', 'document_scan'\]/u);
   assert.match(preload, /createAIPreferencePreloadBridge/u);

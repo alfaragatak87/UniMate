@@ -21,7 +21,7 @@ const RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
 
 export class AIFreeTierQuotaError extends Error {
   constructor(code) {
-    super('Kuota Gemini Free Tier tidak mengizinkan permintaan.');
+    super('Kuota provider AI tidak mengizinkan permintaan.');
     this.name = 'AIFreeTierQuotaError';
     this.code = ['quota_exceeded', 'quota_unavailable', 'request_cancelled'].includes(code)
       ? code

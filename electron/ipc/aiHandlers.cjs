@@ -16,11 +16,11 @@ const ERROR_MESSAGES = Object.freeze({
   invalid_response: 'Respons Gateway AI tidak valid.',
   request_rejected: 'Permintaan AI dengan ID yang sama sedang diproses.',
   request_cancelled: 'Permintaan AI dibatalkan.',
-  quota_exceeded: 'Batas penggunaan Gemini Free Tier tercapai.',
-  quota_unavailable: 'Status kuota Gemini Free Tier tidak tersedia.',
-  rate_limited: 'Gemini sedang membatasi permintaan.',
-  provider_timeout: 'Gemini tidak merespons dalam batas waktu.',
-  provider_unavailable: 'Gemini tidak tersedia.',
+  quota_exceeded: 'Batas penggunaan provider AI tercapai.',
+  quota_unavailable: 'Status kuota provider AI tidak tersedia.',
+  rate_limited: 'Provider AI sedang membatasi permintaan.',
+  provider_timeout: 'Provider AI tidak merespons dalam batas waktu.',
+  provider_unavailable: 'Provider AI tidak tersedia.',
 });
 
 function errorEnvelope(code) {

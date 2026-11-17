@@ -30,7 +30,7 @@ test('status awal tidak mengandung credential atau ciphertext', async (t) => {
   assert.deepEqual(status, {
     schemaVersion: CREDENTIAL_CONTRACT_VERSION,
     storage: 'missing',
-    providers: { openai: 'missing', gemini: 'missing' },
+    providers: { openai: 'missing', gemini: 'missing', nvidia: 'missing' },
   });
   assert.equal(JSON.stringify(status).includes('credential'), false);
 });
@@ -62,7 +62,7 @@ test('konfigurasi bersamaan tidak menghilangkan provider lain', async (t) => {
     harness.service.configure(SYNTHETIC_GEMINI_MUTATION),
   ]);
   const status = await harness.service.getStatus();
-  assert.deepEqual(status.providers, { openai: 'configured', gemini: 'configured' });
+  assert.deepEqual(status.providers, { openai: 'configured', gemini: 'configured', nvidia: 'missing' });
   assert.equal((await useCredentialAsBoolean(harness.service, CREDENTIAL_PROVIDERS.GEMINI, SYNTHETIC_GEMINI_CREDENTIAL)).matches, true);
 });
 
@@ -138,7 +138,7 @@ test('penghapusan satu provider tidak menghapus provider lain', async (t) => {
   const status = await harness.service.getStatus();
 
   assert.deepEqual(result, { provider: CREDENTIAL_PROVIDERS.OPENAI, configured: false, removed: true });
-  assert.deepEqual(status.providers, { openai: 'missing', gemini: 'configured' });
+  assert.deepEqual(status.providers, { openai: 'missing', gemini: 'configured', nvidia: 'missing' });
   assert.equal((await useCredentialAsBoolean(harness.service, CREDENTIAL_PROVIDERS.GEMINI, SYNTHETIC_GEMINI_CREDENTIAL)).matches, true);
 });
 

@@ -1,52 +1,33 @@
-import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar as CalendarIcon, Clock } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
+import { useMinuteClock } from '../hooks/useMinuteClock';
 
+/*
+ * Tanggal dan jam di header. Jam hanya berganti per menit (tanpa detik: gerak terus-menerus mengganggu dan tidak
+ * dibutuhkan untuk membaca jadwal). Tanggal tetap tombol ke Agenda Kalender.
+ */
 export default function LiveClockWidget() {
   const navigate = useNavigate();
-  const [time, setTime] = useState(new Date());
+  const now = useMinuteClock();
 
-  useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const timeString = time.toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  }).replace(/\./g, ':');
-
-  const dateString = time.toLocaleDateString('id-ID', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
+  const timeString = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
+  const dateString = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+  // Jendela sempit memakai tanggal ringkas (layout.css) supaya header tidak membungkus atau memicu gulir samping.
+  const shortDateString = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
     <div className="live-clock-widget">
-      <button 
+      <button
+        type="button"
         className="clock-date-btn"
         onClick={() => navigate('/tasks', { state: { tab: 'event' } })}
         title="Buka Agenda Kalender"
       >
-        <div className="icon-wrapper blue-icon">
-          <CalendarIcon size={18} />
-        </div>
-        <span>{dateString}</span>
+        <CalendarDays size={18} aria-hidden="true" />
+        <span className="clock-date-full">{dateString}</span>
+        <span className="clock-date-short">{shortDateString}</span>
       </button>
-      
-      <div className="clock-separator"></div>
-      
-      <div className="clock-time-display">
-        <div className="icon-wrapper orange-icon">
-          <Clock size={18} />
-        </div>
-        <span className="time-text">
-          {timeString}
-        </span>
-      </div>
+      <time className="clock-time" dateTime={now.toISOString()}>{timeString}</time>
     </div>
   );
 }

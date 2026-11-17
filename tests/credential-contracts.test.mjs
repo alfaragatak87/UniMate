@@ -91,6 +91,7 @@ test('status publik hanya menerima state yang dikenal', () => {
     providers: {
       openai: CREDENTIAL_STATES.CONFIGURED,
       gemini: CREDENTIAL_STATES.MISSING,
+      nvidia: CREDENTIAL_STATES.MISSING,
     },
   };
   assert.deepEqual(validateCredentialStatus(status), { valid: true, errors: [] });

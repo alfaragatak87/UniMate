@@ -1,8 +1,73 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { User, BookOpen, Calendar, Save, Camera, Eye, Trash2, Upload, Download, ZoomIn, ZoomOut, RotateCcw, Hash, Building2, ChevronUp, ChevronDown, Sparkles } from 'lucide-react';
+import { User, Calendar, Save, Camera, Eye, Trash2, Upload, Download, ZoomIn, ZoomOut, RotateCcw, Building2, Sparkles, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../components/ConfirmDialog';
+import './profile.css';
+
+const PROFILE_TOTAL_FIELDS = 8;
+const FLASH_MS = 1500;
+
+// Saran program studi untuk <datalist>; isian tetap bebas diketik.
+const JURUSAN_SUGGESTIONS = Object.freeze([
+  // Teknologi & Komputer
+  "Teknik Informatika", "Sistem Informasi", "Ilmu Komputer", "Teknologi Informasi", "Rekayasa Perangkat Lunak", "Manajemen Informatika", "Sistem Komputer", "Kecerdasan Buatan", "Sains Data",
+  // Teknik & Rekayasa
+  "Teknik Sipil", "Teknik Mesin", "Teknik Elektro", "Teknik Industri", "Arsitektur", "Teknik Lingkungan", "Teknik Kimia", "Teknik Pertambangan", "Teknik Geologi", "Teknik Metalurgi", "Perencanaan Wilayah dan Kota (PWK)", "Teknik Penerbangan / Dirgantara", "Teknik Perkapalan", "Teknik Biomedis",
+  // Kesehatan & Medis
+  "Kedokteran", "Kedokteran Gigi", "Kedokteran Hewan", "Keperawatan", "Kebidanan", "Farmasi", "Kesehatan Masyarakat", "Gizi", "Fisioterapi", "Rekam Medis dan Informasi Kesehatan", "Radiologi",
+  // Ekonomi & Bisnis
+  "Manajemen", "Akuntansi", "Ekonomi Pembangunan", "Bisnis Digital", "Manajemen Bisnis", "Ilmu Ekonomi", "Keuangan", "Pemasaran", "Kewirausahaan",
+  // Sosial & Politik
+  "Ilmu Komunikasi", "Ilmu Hukum", "Hubungan Internasional", "Ilmu Administrasi Negara", "Ilmu Administrasi Bisnis", "Ilmu Pemerintahan", "Ilmu Politik", "Sosiologi", "Psikologi", "Kriminologi", "Ilmu Kesejahteraan Sosial", "Antropologi",
+  // Sains & Matematika (MIPA)
+  "Matematika", "Fisika", "Kimia", "Biologi", "Statistika", "Aktuaria", "Astronomi",
+  // Pertanian & Kelautan
+  "Agribisnis", "Agroteknologi", "Ilmu Tanah", "Ilmu Hama dan Penyakit Tumbuhan", "Penyuluhan Pertanian", "Kehutanan", "Peternakan", "Ilmu Kelautan", "Budi Daya Perairan", "Teknologi Hasil Pertanian",
+  // Pendidikan
+  "Pendidikan Guru Sekolah Dasar (PGSD)", "Pendidikan Anak Usia Dini (PAUD)", "Bimbingan dan Konseling", "Pendidikan Matematika", "Pendidikan Bahasa Inggris", "Pendidikan Bahasa Indonesia", "Pendidikan Agama Islam", "Pendidikan Jasmani dan Olahraga", "Pendidikan Biologi", "Pendidikan Fisika",
+  // Sastra & Budaya
+  "Sastra Inggris", "Sastra Indonesia", "Sastra Jepang", "Sastra Arab", "Sastra Mandarin", "Sastra Korea", "Sastra Jawa", "Ilmu Sejarah", "Arkeologi",
+  // Seni & Desain
+  "Desain Komunikasi Visual (DKV)", "Desain Interior", "Desain Produk", "Seni Rupa Murni", "Seni Tari", "Seni Musik", "Televisi dan Film", "Fotografi",
+  // Pariwisata & Perhotelan
+  "Pariwisata", "Perhotelan", "Manajemen Tata Boga",
+]);
+
+const PHASE_LABELS = Object.freeze({
+  libur: 'Libur Semester',
+  krs: 'Masa KRS dan Awal Kuliah',
+  kuliah: 'Perkuliahan Aktif',
+  uts: 'Ujian Tengah Semester (UTS)',
+  uas: 'Ujian Akhir Semester (UAS)',
+  khs: 'Akhir Semester dan Cek Nilai (KHS)',
+});
+
+const PHASE_NOTICE_NAMES = Object.freeze({
+  uts: 'UTS',
+  uas: 'UAS',
+  krs: 'KRS & Awal Kuliah',
+  khs: 'Akhir Semester (KHS)',
+  libur: 'Libur Semester',
+});
+
+// Bidang yang belum diisi -> id input yang difokuskan saat chip diklik.
+const MISSING_FIELD_IDS = Object.freeze({
+  'Nama Singkat': 'input-nama-singkat',
+  'Nama Lengkap': 'input-nama-lengkap',
+  'NIM': 'input-nim',
+  'Asal Kampus': 'input-asal-kampus',
+  'Program Studi': 'input-jurusan',
+  'Kalender Awal Kuliah': 'input-kalender-krs',
+  'Kalender UTS': 'input-kalender-uts',
+  'Kalender UAS': 'input-kalender-uas',
+});
+
+function phaseCalloutTone(phase) {
+  if (phase === 'libur') return ' profile-callout--ok';
+  if (phase === 'uts' || phase === 'uas') return ' profile-callout--warn';
+  return '';
+}
 
 export default function Profile() {
   const {
@@ -19,19 +84,15 @@ export default function Profile() {
     nextSemesterDate, setNextSemesterDate,
     academicCalendar, setAcademicCalendar,
     profilePicture, setProfilePicture,
-    tasks,
     semesters, setSemesters
   } = useAppContext();
-
-  const completedTasksCount = tasks.filter(t => t.done === true || t.status === 'done').length;
-  const isGoldFrame = completedTasksCount >= 3;
 
   // Calculate Profile Completion
   const getProfileCompletionData = () => {
     let filledFields = 0;
-    const totalFields = 8;
+    const totalFields = PROFILE_TOTAL_FIELDS;
     const missing = [];
-    
+
     if (userName && userName !== 'Mahasiswa') filledFields++; else missing.push('Nama Singkat');
     if (fullName && fullName.trim() !== '') filledFields++; else missing.push('Nama Lengkap');
     if (nim && nim.trim() !== '') filledFields++; else missing.push('NIM');
@@ -44,19 +105,17 @@ export default function Profile() {
     let status = 'yellow';
     if (filledFields === 0) status = 'red';
     if (filledFields === totalFields) status = 'green';
-    
+
     return { status, missing, filledFields, totalFields };
   };
 
   const profileData = getProfileCompletionData();
-  const statusColor = profileData.status === 'red' ? '#ef4444' : profileData.status === 'yellow' ? '#eab308' : '#22c55e';
 
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
   const [isViewingPhoto, setIsViewingPhoto] = useState(false);
   const [pendingPhaseChange, setPendingPhaseChange] = useState(null);
-  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
-  
+
   const [nameInputValue, setNameInputValue] = useState(userName);
   const [fullNameInputValue, setFullNameInputValue] = useState(fullName);
   const [nimInputValue, setNimInputValue] = useState(nim);
@@ -69,7 +128,7 @@ export default function Profile() {
   const [dateInputValue, setDateInputValue] = useState(nextSemesterDate);
   const [calendarInputValue, setCalendarInputValue] = useState(academicCalendar);
 
-  const hasChanges = 
+  const hasChanges =
     nameInputValue !== userName ||
     fullNameInputValue !== fullName ||
     nimInputValue !== nim ||
@@ -164,11 +223,18 @@ export default function Profile() {
         setIsAvatarMenuOpen(false);
       }
     };
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setIsAvatarMenuOpen(false);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
-  useEffect(() => {
+  const syncInputsFromContext = () => {
     setNameInputValue(userName);
     setFullNameInputValue(fullName);
     setNimInputValue(nim);
@@ -180,6 +246,12 @@ export default function Profile() {
     setPhaseInputValue(academicPhase);
     setDateInputValue(nextSemesterDate);
     setCalendarInputValue(academicCalendar);
+  };
+
+  useEffect(() => {
+    syncInputsFromContext();
+    // Sinkron hanya saat nilai tersimpan berubah; syncInputsFromContext dibuat ulang tiap render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userName, fullName, nim, instansi, instansiNickname, jurusan, jenjang, semester, academicPhase, nextSemesterDate, academicCalendar]);
 
   // Handle Mouse Wheel Zoom
@@ -202,7 +274,7 @@ export default function Profile() {
 
   const handleSaveProfile = () => {
     const newSemNum = parseInt(semInputValue) || 1;
-    
+
     // Strict KHS Requirement check
     if (newSemNum > semester) {
       const currentSemesterObj = semesters.find(s => s.status === 'current');
@@ -221,13 +293,13 @@ export default function Profile() {
     setJurusan(jurusanInputValue);
     setJenjang(jenjangInputValue);
     setSemester(newSemNum);
-    
+
     let nextAutoPhase = isAutoPhase;
     if (dateInputValue !== nextSemesterDate) {
-       nextAutoPhase = true; 
+       nextAutoPhase = true;
        setNextSemesterDate(dateInputValue);
     }
-    
+
     // Check if calendar changed
     const isCalendarChanged = JSON.stringify(calendarInputValue) !== JSON.stringify(academicCalendar);
     if (isCalendarChanged) {
@@ -239,14 +311,14 @@ export default function Profile() {
        nextAutoPhase = false;
        setAcademicPhase(phaseInputValue);
     }
-    
+
     setIsAutoPhase(nextAutoPhase);
 
     // Auto-sync semesters
     const targetSemName = `Semester ${newSemNum}`;
     let updatedSemesters = [...semesters];
     const existingIndex = updatedSemesters.findIndex(s => s.name.toLowerCase() === targetSemName.toLowerCase());
-    
+
     if (existingIndex !== -1) {
       updatedSemesters = updatedSemesters.map((s, idx) => ({
         ...s,
@@ -264,6 +336,11 @@ export default function Profile() {
     setSemesters(updatedSemesters);
 
     toast.success('Profil & Status Akademik berhasil disimpan!');
+  };
+
+  const handleDiscardChanges = () => {
+    syncInputsFromContext();
+    toast('Perubahan dibatalkan.');
   };
 
   const handleImageUpload = (e) => {
@@ -329,190 +406,193 @@ export default function Profile() {
   };
 
   const scrollToField = (label) => {
-    let id = '';
-    if (label === 'Nama Singkat') id = 'input-nama-singkat';
-    if (label === 'Nama Lengkap') id = 'input-nama-lengkap';
-    if (label === 'NIM') id = 'input-nim';
-    if (label === 'Asal Kampus') id = 'input-asal-kampus';
-    if (label === 'Program Studi') id = 'input-jurusan';
-    if (label === 'Kalender Awal Kuliah') id = 'input-kalender-krs';
-    if (label === 'Kalender UTS') id = 'input-kalender-uts';
-    if (label === 'Kalender UAS') id = 'input-kalender-uas';
-    
-    if (id) {
-      const el = document.getElementById(id);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.focus();
-        el.style.transition = 'box-shadow 0.3s ease, border-color 0.3s ease';
-        el.style.boxShadow = '0 0 0 4px rgba(59, 130, 246, 0.3)';
-        el.style.borderColor = 'var(--primary-color)';
-        setTimeout(() => {
-          el.style.boxShadow = '';
-          el.style.borderColor = '';
-        }, 1500);
-      }
-    }
+    const id = MISSING_FIELD_IDS[label];
+    if (!id) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.focus({ preventScroll: true });
+    el.classList.add('profile-flash');
+    setTimeout(() => el.classList.remove('profile-flash'), FLASH_MS);
   };
 
+  const semesterIsCustom = parseInt(semInputValue) > 8 || semInputValue === 'custom' || semInputValue === '';
+  const ringClass = `profile-ring--${profileData.status}`;
+  const progressPercent = Math.round((profileData.filledFields / profileData.totalFields) * 100);
+  const matchedJurusan = JURUSAN_SUGGESTIONS.filter(j => j.toLowerCase().includes(jurusanInputValue.toLowerCase()));
+
   return (
-    <div className="page-container">
-      <div className="page-header" style={{ marginBottom: '2rem' }}>
+    <div className="page-container profile-page">
+      <div className="page-header" style={{ marginBottom: '1.5rem' }}>
         <h1 className="page-title">Profil Pengguna</h1>
-        <p className="page-subtitle">Sesuaikan identitas dan status akademik Anda</p>
+        <p className="page-subtitle">Atur identitas dan status akademikmu. Data ini hanya tersimpan di perangkat ini.</p>
       </div>
 
-      <div className="profile-layout">
-        
-        {/* Kolom Kiri: Profil & Kelengkapan */}
-        <div className="profile-sidebar-sticky">
-          
-          <div className="glass-card" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-            <div style={{ position: 'relative', marginBottom: '1.5rem' }} ref={avatarMenuRef}>
-              <div 
-                className="profile-avatar-large" 
-                style={{ width: '140px', height: '140px', cursor: 'pointer', overflow: 'hidden', position: 'relative', boxShadow: `0 0 0 6px var(--card-bg), 0 0 0 12px ${statusColor}`, borderRadius: '50%', background: 'var(--primary-color)' }}
+      <div className="profile-grid">
+
+        {/* Kolom Kiri: identitas dan kelengkapan */}
+        <aside className="profile-aside" aria-label="Ringkasan profil">
+
+          <section className={`profile-card profile-identity ${ringClass}`}>
+            <div className="profile-photo-wrap" ref={avatarMenuRef}>
+              <button
+                type="button"
+                className="profile-photo"
+                aria-label={profilePicture ? 'Menu foto profil' : 'Unggah foto profil'}
+                aria-haspopup={profilePicture ? 'menu' : undefined}
+                aria-expanded={profilePicture ? isAvatarMenuOpen : undefined}
                 onClick={() => profilePicture ? setIsAvatarMenuOpen(!isAvatarMenuOpen) : fileInputRef.current?.click()}
               >
                 {profilePicture ? (
-                  <img src={profilePicture} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={profilePicture} alt="" />
                 ) : (
-                  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'white' }}>
-                    <User size={64} />
-                  </div>
+                  <span className="profile-photo-placeholder"><User size={56} aria-hidden="true" /></span>
                 )}
-                <div className="avatar-overlay" style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.5)', padding: '0.75rem', display: 'flex', justifyContent: 'center', color: 'white' }}>
-                  <Camera size={20} />
-                </div>
-              </div>
+                <span className="profile-photo-badge" aria-hidden="true"><Camera size={18} /></span>
+              </button>
               <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} ref={fileInputRef} />
-              
+
               {isAvatarMenuOpen && profilePicture && (
-                <div className="avatar-context-menu" style={{ top: '110%', left: '50%', transform: 'translateX(-50%)', zIndex: 10, position: 'absolute', background: 'var(--card-bg)', border: '1px solid var(--border-color)', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', padding: '0.5rem', minWidth: '160px' }}>
-                  <button onClick={() => { setIsViewingPhoto(true); setIsAvatarMenuOpen(false); }} style={{ width: '100%', textAlign: 'left', padding: '0.6rem', background: 'none', border: 'none', color: 'var(--text-main)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Eye size={16}/> Lihat Foto</button>
-                  <button onClick={() => { fileInputRef.current?.click(); setIsAvatarMenuOpen(false); }} style={{ width: '100%', textAlign: 'left', padding: '0.6rem', background: 'none', border: 'none', color: 'var(--text-main)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Upload size={16}/> Ubah Foto</button>
-                  <div style={{ height: '1px', backgroundColor: 'var(--border-color)', margin: '4px 0' }}></div>
-                  <button onClick={handleDeletePhoto} style={{ width: '100%', textAlign: 'left', padding: '0.6rem', background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Trash2 size={16}/> Hapus Foto</button>
+                <div className="profile-menu avatar-context-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setIsViewingPhoto(true); setIsAvatarMenuOpen(false); }}><Eye size={16} aria-hidden="true" /> Lihat foto</button>
+                  <button type="button" role="menuitem" onClick={() => { fileInputRef.current?.click(); setIsAvatarMenuOpen(false); }}><Upload size={16} aria-hidden="true" /> Ubah foto</button>
+                  <button type="button" role="menuitem" className="profile-menu-danger" onClick={handleDeletePhoto}><Trash2 size={16} aria-hidden="true" /> Hapus foto</button>
                 </div>
               )}
             </div>
-            
-            <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: '0 0 0.5rem 0', color: 'var(--text-main)' }}>{userName}</h2>
-            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '1rem', letterSpacing: '0.5px' }}>{instansiNickname ? instansiNickname : `Semester ${semester}`}</p>
-          </div>
 
-          <div className="glass-card" style={{ padding: '1.5rem', backgroundColor: `${statusColor}0A`, border: `1px solid ${statusColor}30` }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 1rem 0', color: statusColor, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Sparkles size={16} /> 
-              Status Profil ({profileData.filledFields}/{profileData.totalFields})
-            </h3>
-            
+            <h2 className="profile-display-name">{userName}</h2>
+            <p className="profile-subtitle">{instansiNickname ? instansiNickname : `Semester ${semester}`}</p>
+          </section>
+
+          <section className={`profile-card ${ringClass}`} aria-labelledby="profile-progress-title">
+            <div className="profile-progress-head">
+              <h3 className="profile-progress-title" id="profile-progress-title">
+                <Sparkles size={16} aria-hidden="true" /> Kelengkapan profil
+              </h3>
+              <span className="profile-progress-count">{profileData.filledFields}/{profileData.totalFields}</span>
+            </div>
+            <div
+              className="profile-bar"
+              role="progressbar"
+              aria-labelledby="profile-progress-title"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPercent}
+            >
+              <span style={{ width: `${progressPercent}%` }} />
+            </div>
+
             {profileData.missing.length > 0 ? (
               <>
-                <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.85rem', color: 'var(--text-main)' }}>
-                  Lengkapi data berikut agar lingkaran avatar Anda berubah hijau:
+                <p className="profile-hint" style={{ marginTop: '0.75rem' }}>
+                  Lengkapi data berikut agar cincin foto berubah hijau. Pilih satu untuk langsung ke isiannya:
                 </p>
-                <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                  {profileData.missing.map((item, idx) => (
-                    <li 
-                      key={idx} 
-                      onClick={() => scrollToField(item)}
-                      style={{ marginBottom: '0.5rem', cursor: 'pointer', color: 'var(--primary-color)', textDecoration: 'underline' }}
-                    >
-                      {item}
+                <ul className="profile-missing">
+                  {profileData.missing.map(item => (
+                    <li key={item}>
+                      <button type="button" onClick={() => scrollToField(item)}>{item}</button>
                     </li>
                   ))}
                 </ul>
               </>
             ) : (
-              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-main)' }}>
-                Mantap! Profil Anda sudah lengkap sepenuhnya.
-              </p>
+              <p className="profile-done">Profil sudah lengkap.</p>
             )}
-          </div>
+          </section>
 
-        </div>
+        </aside>
 
-        {/* Kolom Kanan: Formulir Pengaturan */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          
-          <div className="glass-card" style={{ padding: '1.5rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: '0 0 1.25rem 0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <User size={18} className="text-primary" /> Data Pribadi
+        {/* Kolom Kanan: formulir */}
+        <div className="profile-main">
+
+          <section className="profile-card" aria-labelledby="profile-personal-title">
+            <h3 className="profile-card-title" id="profile-personal-title">
+              <User size={18} aria-hidden="true" /> Data pribadi
             </h3>
-            
-            <div className="form-group" style={{ marginBottom: '1rem' }}>
-              <label><User size={14} /> Nama Lengkap</label>
-              <input 
-                id="input-nama-lengkap"
-                type="text" 
-                className="form-input" 
-                value={fullNameInputValue} 
-                onChange={(e) => setFullNameInputValue(e.target.value)} 
-                placeholder="Cth: M. Alfa Rizky"
-              />
-            </div>
+            <p className="profile-card-desc">Nama dan nomor induk yang tampil di Dashboard dan laporan.</p>
 
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label><User size={14} /> Nama Panggilan</label>
-                <input 
+            <div className="profile-fields profile-fields--wide">
+              <div className="profile-field">
+                <label htmlFor="input-nama-lengkap">Nama lengkap</label>
+                <input
+                  id="input-nama-lengkap"
+                  type="text"
+                  className="form-input"
+                  autoComplete="name"
+                  value={fullNameInputValue}
+                  onChange={(e) => setFullNameInputValue(e.target.value)}
+                  placeholder="Cth: M. Alfa Rizky"
+                />
+              </div>
+            </div>
+            <div className="profile-fields" style={{ marginTop: '1rem' }}>
+              <div className="profile-field">
+                <label htmlFor="input-nama-singkat">Nama panggilan</label>
+                <input
                   id="input-nama-singkat"
-                  type="text" 
-                  className="form-input" 
-                  value={nameInputValue} 
-                  onChange={(e) => setNameInputValue(e.target.value)} 
+                  type="text"
+                  className="form-input"
+                  autoComplete="nickname"
+                  value={nameInputValue}
+                  onChange={(e) => setNameInputValue(e.target.value)}
                   placeholder="Nama..."
                 />
               </div>
-              <div className="form-group">
-                <label><Hash size={14} /> NIM / NIS</label>
-                <input 
+              <div className="profile-field">
+                <label htmlFor="input-nim">NIM / NIS</label>
+                <input
                   id="input-nim"
-                  type="text" 
-                  className="form-input" 
-                  value={nimInputValue} 
-                  onChange={(e) => setNimInputValue(e.target.value)} 
-                  placeholder="Nomor Induk..."
+                  type="text"
+                  className="form-input"
+                  autoComplete="off"
+                  value={nimInputValue}
+                  onChange={(e) => setNimInputValue(e.target.value)}
+                  placeholder="Nomor induk..."
                 />
               </div>
             </div>
-          </div>
+          </section>
 
-          <div className="glass-card" style={{ padding: '1.5rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: '0 0 1.25rem 0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Building2 size={18} className="text-primary" /> Data Institusi
+          <section className="profile-card" aria-labelledby="profile-institution-title">
+            <h3 className="profile-card-title" id="profile-institution-title">
+              <Building2 size={18} aria-hidden="true" /> Data institusi
             </h3>
-            
-            <div className="form-group" style={{ marginBottom: '1rem' }}>
-              <label><Building2 size={14} /> Nama Instansi (Lengkap)</label>
-              <input 
-                id="input-asal-kampus"
-                type="text" 
-                className="form-input" 
-                value={instansiInputValue} 
-                onChange={(e) => setInstansiInputValue(e.target.value)} 
-                placeholder="Cth: Institut Teknologi dan Bisnis..."
-              />
+            <p className="profile-card-desc">Asal kampus, jenjang, program studi, dan semester yang sedang berjalan.</p>
+
+            <div className="profile-fields profile-fields--wide">
+              <div className="profile-field">
+                <label htmlFor="input-asal-kampus">Nama instansi (lengkap)</label>
+                <input
+                  id="input-asal-kampus"
+                  type="text"
+                  className="form-input"
+                  value={instansiInputValue}
+                  onChange={(e) => setInstansiInputValue(e.target.value)}
+                  placeholder="Cth: Institut Teknologi dan Bisnis..."
+                />
+              </div>
             </div>
 
-            <div className="form-grid-2-1">
-              <div className="form-group">
-                <label><Building2 size={14} /> Singkatan Kampus</label>
-                <input 
-                  type="text" 
-                  className="form-input" 
-                  value={instansiNickInputValue} 
-                  onChange={(e) => setInstansiNickInputValue(e.target.value)} 
+            <div className="profile-fields" style={{ marginTop: '1rem' }}>
+              <div className="profile-field">
+                <label htmlFor="input-singkatan">Singkatan kampus</label>
+                <input
+                  id="input-singkatan"
+                  type="text"
+                  className="form-input"
+                  value={instansiNickInputValue}
+                  onChange={(e) => setInstansiNickInputValue(e.target.value)}
                   placeholder="Cth: WIGA"
                 />
               </div>
-              <div className="form-group">
-                <label><BookOpen size={14} /> Semester</label>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <select 
-                    className="form-input" 
-                    value={parseInt(semInputValue) > 8 || semInputValue === 'custom' || semInputValue === '' ? 'custom' : semInputValue} 
+              <div className="profile-field">
+                <label htmlFor="input-semester">Semester</label>
+                <div className="profile-field-row">
+                  <select
+                    id="input-semester"
+                    className="form-input"
+                    value={semesterIsCustom ? 'custom' : semInputValue}
                     onChange={(e) => {
                       if (e.target.value === 'custom') {
                         setSemInputValue('');
@@ -520,37 +600,35 @@ export default function Profile() {
                         setSemInputValue(Number(e.target.value));
                       }
                     }}
-                    style={{ flex: (parseInt(semInputValue) > 8 || semInputValue === 'custom' || semInputValue === '') ? '0 0 auto' : '1', padding: '0.75rem 0.5rem' }}
+                    style={semesterIsCustom ? { flex: '0 0 auto' } : undefined}
                   >
                     {[1,2,3,4,5,6,7,8].map(num => (
                       <option key={num} value={num}>{num}</option>
                     ))}
                     <option value="custom">Lainnya...</option>
                   </select>
-                  
-                  {(parseInt(semInputValue) > 8 || semInputValue === 'custom' || semInputValue === '') && (
-                    <input 
-                      type="number" 
-                      className="form-input" 
+
+                  {semesterIsCustom && (
+                    <input
+                      type="number"
+                      className="form-input"
+                      aria-label="Nomor semester"
                       min="1" max="20"
-                      value={semInputValue === 'custom' ? '' : semInputValue} 
-                      onChange={(e) => setSemInputValue(e.target.value)} 
+                      value={semInputValue === 'custom' ? '' : semInputValue}
+                      onChange={(e) => setSemInputValue(e.target.value)}
                       placeholder="Ketik..."
-                      style={{ flex: '1', minWidth: '80px' }}
+                      style={{ minWidth: '80px' }}
                     />
                   )}
                 </div>
               </div>
-            </div>
-
-            <div className="form-grid-2-1">
-              <div className="form-group">
-                <label><BookOpen size={14} /> Jenjang</label>
-                <select 
-                  className="form-input" 
-                  value={jenjangInputValue} 
+              <div className="profile-field">
+                <label htmlFor="input-jenjang">Jenjang</label>
+                <select
+                  id="input-jenjang"
+                  className="form-input"
+                  value={jenjangInputValue}
                   onChange={(e) => setJenjangInputValue(e.target.value)}
-                  style={{ padding: '0.75rem 0.5rem' }}
                 >
                   <option value="">Pilih...</option>
                   <option value="SMA">SMA</option>
@@ -564,215 +642,129 @@ export default function Profile() {
                   <option value="S3">S3</option>
                 </select>
               </div>
-
-              <div className="form-group" style={{ position: 'relative' }}>
-                <label><BookOpen size={14} /> Jurusan / Prodi</label>
-                <input 
+              <div className="profile-field">
+                <label htmlFor="input-jurusan">Jurusan / Prodi</label>
+                <input
                   id="input-jurusan"
-                  type="text" 
-                  className="form-input" 
-                  value={jurusanInputValue} 
-                  onChange={(e) => setJurusanInputValue(e.target.value)} 
-                  onFocus={() => document.getElementById('jurusan-dropdown').style.display = 'block'}
-                  onBlur={() => setTimeout(() => document.getElementById('jurusan-dropdown').style.display = 'none', 200)}
+                  type="text"
+                  className="form-input"
+                  list="profile-jurusan-list"
+                  value={jurusanInputValue}
+                  onChange={(e) => setJurusanInputValue(e.target.value)}
                   placeholder="Cth: Sistem Informasi"
                 />
-                <div 
-                  id="jurusan-dropdown"
-                  className="glass-card"
-                  style={{ 
-                    display: 'none',
-                    position: 'absolute', 
-                    top: '100%', 
-                    left: 0, 
-                    right: 0, 
-                    marginTop: '0.5rem', 
-                    maxHeight: '200px', 
-                    overflowY: 'auto', 
-                    zIndex: 50,
-                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)',
-                    padding: '0',
-                    backdropFilter: 'blur(20px)',
-                    WebkitBackdropFilter: 'blur(20px)',
-                    backgroundColor: 'var(--bg-color)' 
-                  }}
-                >
-                  {[
-                    // Teknologi & Komputer
-                    "Teknik Informatika", "Sistem Informasi", "Ilmu Komputer", "Teknologi Informasi", "Rekayasa Perangkat Lunak", "Manajemen Informatika", "Sistem Komputer", "Kecerdasan Buatan", "Sains Data",
-                    // Teknik & Rekayasa
-                    "Teknik Sipil", "Teknik Mesin", "Teknik Elektro", "Teknik Industri", "Arsitektur", "Teknik Lingkungan", "Teknik Kimia", "Teknik Pertambangan", "Teknik Geologi", "Teknik Metalurgi", "Perencanaan Wilayah dan Kota (PWK)", "Teknik Penerbangan / Dirgantara", "Teknik Perkapalan", "Teknik Biomedis",
-                    // Kesehatan & Medis
-                    "Kedokteran", "Kedokteran Gigi", "Kedokteran Hewan", "Keperawatan", "Kebidanan", "Farmasi", "Kesehatan Masyarakat", "Gizi", "Fisioterapi", "Rekam Medis dan Informasi Kesehatan", "Radiologi",
-                    // Ekonomi & Bisnis
-                    "Manajemen", "Akuntansi", "Ekonomi Pembangunan", "Bisnis Digital", "Manajemen Bisnis", "Ilmu Ekonomi", "Keuangan", "Pemasaran", "Kewirausahaan",
-                    // Sosial & Politik
-                    "Ilmu Komunikasi", "Ilmu Hukum", "Hubungan Internasional", "Ilmu Administrasi Negara", "Ilmu Administrasi Bisnis", "Ilmu Pemerintahan", "Ilmu Politik", "Sosiologi", "Psikologi", "Kriminologi", "Ilmu Kesejahteraan Sosial", "Antropologi",
-                    // Sains & Matematika (MIPA)
-                    "Matematika", "Fisika", "Kimia", "Biologi", "Statistika", "Aktuaria", "Astronomi",
-                    // Pertanian & Kelautan
-                    "Agribisnis", "Agroteknologi", "Ilmu Tanah", "Ilmu Hama dan Penyakit Tumbuhan", "Penyuluhan Pertanian", "Kehutanan", "Peternakan", "Ilmu Kelautan", "Budi Daya Perairan", "Teknologi Hasil Pertanian",
-                    // Pendidikan
-                    "Pendidikan Guru Sekolah Dasar (PGSD)", "Pendidikan Anak Usia Dini (PAUD)", "Bimbingan dan Konseling", "Pendidikan Matematika", "Pendidikan Bahasa Inggris", "Pendidikan Bahasa Indonesia", "Pendidikan Agama Islam", "Pendidikan Jasmani dan Olahraga", "Pendidikan Biologi", "Pendidikan Fisika",
-                    // Sastra & Budaya
-                    "Sastra Inggris", "Sastra Indonesia", "Sastra Jepang", "Sastra Arab", "Sastra Mandarin", "Sastra Korea", "Sastra Jawa", "Ilmu Sejarah", "Arkeologi",
-                    // Seni & Desain
-                    "Desain Komunikasi Visual (DKV)", "Desain Interior", "Desain Produk", "Seni Rupa Murni", "Seni Tari", "Seni Musik", "Televisi dan Film", "Fotografi",
-                    // Pariwisata & Perhotelan
-                    "Pariwisata", "Perhotelan", "Manajemen Tata Boga"
-                  ].filter(j => j.toLowerCase().includes(jurusanInputValue.toLowerCase())).map((jurusan, idx) => (
-                    <div 
-                      key={idx}
-                      onClick={() => {
-                        setJurusanInputValue(jurusan);
-                        document.getElementById('jurusan-dropdown').style.display = 'none';
-                      }}
-                      style={{
-                        padding: '0.75rem 1rem',
-                        cursor: 'pointer',
-                        borderBottom: '1px solid var(--border-color)',
-                        fontSize: '0.95rem',
-                        color: 'var(--text-main)',
-                        transition: 'background-color 0.2s'
-                      }}
-                      onMouseOver={(e) => e.currentTarget.style.backgroundColor = 'var(--hover-bg)'}
-                      onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                    >
-                      {jurusan}
-                    </div>
-                  ))}
-                </div>
+                <datalist id="profile-jurusan-list">
+                  {matchedJurusan.map(item => <option key={item} value={item} />)}
+                </datalist>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div className="glass-card" style={{ padding: '1.5rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: '0 0 1.25rem 0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Calendar size={18} className="text-primary" /> Kalender & Fase Akademik
+          <section className="profile-card" aria-labelledby="profile-calendar-title">
+            <h3 className="profile-card-title" id="profile-calendar-title">
+              <Calendar size={18} aria-hidden="true" /> Kalender dan fase akademik
             </h3>
+            <p className="profile-card-desc">UniMate memakai tanggal di bawah untuk menebak fase kuliahmu dan menyesuaikan pengingat.</p>
 
-            <div className="form-group" style={{ marginBottom: '1rem' }}>
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Fase Akademik Saat Ini</span>
-                {isAutoPhase && <span style={{ fontSize: '0.8rem', color: 'var(--primary-color)', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}><Sparkles size={12} /> Otomatis Aktif</span>}
+            <div className="profile-field">
+              <label htmlFor="input-fase">
+                Fase akademik saat ini
+                {isAutoPhase && <span className="profile-auto"><Sparkles size={12} aria-hidden="true" /> Otomatis aktif</span>}
               </label>
-              <select 
-                className="form-input" 
+              <select
+                id="input-fase"
+                className="form-input"
                 value={phaseInputValue}
                 onChange={(e) => setPhaseInputValue(e.target.value)}
-                style={{ fontWeight: 500 }}
               >
-                <option value="libur">🏖️ Libur Semester</option>
-                <option value="krs">📝 Masa KRS & Awal Kuliah</option>
-                <option value="kuliah">📚 Perkuliahan Aktif</option>
-                <option value="uts">✍️ Ujian Tengah Semester (UTS)</option>
-                <option value="uas">🎓 Ujian Akhir Semester (UAS)</option>
-                <option value="khs">📊 Akhir Semester & Cek Nilai (KHS)</option>
+                {Object.entries(PHASE_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
               </select>
               {!isAutoPhase && phaseInputValue !== 'libur' && (
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '6px' }}>Mode Manual aktif. Atur kalender akademik dengan benar agar deteksi otomatis aktif kembali.</p>
+                <p className="profile-hint">Mode manual aktif. Atur kalender akademik dengan benar agar deteksi otomatis aktif kembali.</p>
               )}
             </div>
 
-            <div style={{ marginTop: '0.75rem', marginBottom: '1.5rem', padding: '1rem', borderRadius: '12px', fontSize: '0.85rem', lineHeight: '1.5', backgroundColor: phaseInputValue === 'libur' ? 'rgba(16, 185, 129, 0.1)' : phaseInputValue === 'uts' || phaseInputValue === 'uas' ? 'rgba(245, 158, 11, 0.1)' : 'rgba(59, 130, 246, 0.1)', border: '1px solid', borderColor: phaseInputValue === 'libur' ? 'rgba(16, 185, 129, 0.3)' : phaseInputValue === 'uts' || phaseInputValue === 'uas' ? 'rgba(245, 158, 11, 0.3)' : 'rgba(59, 130, 246, 0.3)' }}>
-              {phaseInputValue === 'libur' && <span><strong>Selamat liburan!</strong> Pastikan untuk menyetel tanggal kalender akademik di bawah agar sistem dapat mempersiapkan Anda menyambut semester baru.</span>}
-              {phaseInputValue === 'krs' && <span><strong>Awal Semester Baru!</strong> Yuk segera scan <strong>KRS</strong> dan Jadwal Mingguan-mu di menu Semesters agar tidak ada jadwal yang terlewat.</span>}
-              {phaseInputValue === 'kuliah' && <span><strong>Perkuliahan Aktif!</strong> Fokus belajar dan jangan lupa kerjakan tugas-tugas dari dosen ya.</span>}
-              {phaseInputValue === 'uts' && <span><strong>Masa UTS Tiba!</strong> Sudah scan jadwal <strong>KRU UTS</strong>-mu? Jangan sampai salah jadwal ujian!</span>}
-              {phaseInputValue === 'uas' && <span><strong>Masa UAS di Depan Mata!</strong> Yuk segera scan jadwal <strong>KRU UAS</strong>-mu. Semangat!</span>}
-              {phaseInputValue === 'khs' && <span><strong>UAS Usai!</strong> Apakah kamu ada libur (Ganjil/Genap)? Pastikan <strong>Tanggal Libur / KHS</strong> di kalendermu sudah diatur!</span>}
+            <div className={`profile-callout${phaseCalloutTone(phaseInputValue)}`}>
+              {phaseInputValue === 'libur' && <span><strong>Selamat liburan!</strong> Setel tanggal kalender akademik di bawah agar UniMate siap menyambut semester baru.</span>}
+              {phaseInputValue === 'krs' && <span><strong>Awal semester baru.</strong> Segera scan <strong>KRS</strong> dan jadwal mingguanmu di menu Semesters supaya tidak ada jadwal yang terlewat.</span>}
+              {phaseInputValue === 'kuliah' && <span><strong>Perkuliahan aktif.</strong> Fokus belajar dan jangan lupa kerjakan tugas dari dosen.</span>}
+              {phaseInputValue === 'uts' && <span><strong>Masa UTS tiba.</strong> Sudah scan jadwal <strong>KRU UTS</strong>? Pastikan jadwal ujianmu benar.</span>}
+              {phaseInputValue === 'uas' && <span><strong>Masa UAS di depan mata.</strong> Segera scan jadwal <strong>KRU UAS</strong>-mu. Semangat!</span>}
+              {phaseInputValue === 'khs' && <span><strong>UAS usai.</strong> Apakah kamu libur (Ganjil/Genap)? Pastikan <strong>tanggal Libur / KHS</strong> di kalendermu sudah diatur.</span>}
             </div>
 
-            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem' }}>
-              <h4 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 1rem 0' }}>Jadwal Penting</h4>
-              
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
-                <div className="form-group">
-                  <label style={{ fontSize: '0.8rem' }}>Mulai Kuliah / KRS</label>
-                  <input 
+            <div className="profile-subsection">
+              <h4>Jadwal penting</h4>
+              <div className="profile-fields">
+                <div className="profile-field">
+                  <label htmlFor="input-kalender-krs">Mulai kuliah / KRS</label>
+                  <input
                     id="input-kalender-krs"
-                    type="date" 
-                    className="form-input" 
-                    value={calendarInputValue.krs || dateInputValue} 
-                    onChange={(e) => setCalendarInputValue({...calendarInputValue, krs: e.target.value})} 
+                    type="date"
+                    className="form-input"
+                    value={calendarInputValue.krs || dateInputValue}
+                    onChange={(e) => setCalendarInputValue({...calendarInputValue, krs: e.target.value})}
                   />
                 </div>
-                
-                <div className="form-group">
-                  <label style={{ fontSize: '0.8rem' }}>Mulai UTS</label>
-                  <input 
+                <div className="profile-field">
+                  <label htmlFor="input-kalender-uts">Mulai UTS</label>
+                  <input
                     id="input-kalender-uts"
-                    type="date" 
-                    className="form-input" 
-                    value={calendarInputValue.uts} 
-                    onChange={(e) => setCalendarInputValue({...calendarInputValue, uts: e.target.value})} 
+                    type="date"
+                    className="form-input"
+                    value={calendarInputValue.uts}
+                    onChange={(e) => setCalendarInputValue({...calendarInputValue, uts: e.target.value})}
                   />
                 </div>
-                
-                <div className="form-group">
-                  <label style={{ fontSize: '0.8rem' }}>Mulai UAS</label>
-                  <input 
+                <div className="profile-field">
+                  <label htmlFor="input-kalender-uas">Mulai UAS</label>
+                  <input
                     id="input-kalender-uas"
-                    type="date" 
-                    className="form-input" 
-                    value={calendarInputValue.uas} 
-                    onChange={(e) => setCalendarInputValue({...calendarInputValue, uas: e.target.value})} 
+                    type="date"
+                    className="form-input"
+                    value={calendarInputValue.uas}
+                    onChange={(e) => setCalendarInputValue({...calendarInputValue, uas: e.target.value})}
                   />
                 </div>
-                
-                <div className="form-group">
-                  <label style={{ fontSize: '0.8rem' }}>Libur Semester / KHS</label>
-                  <input 
-                    type="date" 
-                    className="form-input" 
-                    value={calendarInputValue.libur} 
-                    onChange={(e) => setCalendarInputValue({...calendarInputValue, libur: e.target.value})} 
+                <div className="profile-field">
+                  <label htmlFor="input-kalender-libur">Libur semester / KHS</label>
+                  <input
+                    id="input-kalender-libur"
+                    type="date"
+                    className="form-input"
+                    value={calendarInputValue.libur}
+                    onChange={(e) => setCalendarInputValue({...calendarInputValue, libur: e.target.value})}
                   />
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div style={{
-            position: hasChanges ? 'sticky' : 'static',
-            bottom: hasChanges ? '20px' : 'auto',
-            zIndex: 100,
-            marginTop: '0.5rem',
-            transition: 'all 0.4s cubic-bezier(0.16, 1, 0.3, 1)'
-          }}>
-            <button 
-              className="btn btn-primary" 
-              onClick={handleSaveProfile} 
-              style={{ 
-                padding: '1rem', 
-                fontSize: '1rem', 
-                fontWeight: 600, 
-                display: 'flex', 
-                justifyContent: 'center', 
-                gap: '0.5rem',
-                width: '100%',
-                boxShadow: hasChanges ? '0 10px 25px -5px rgba(59, 130, 246, 0.5), 0 0 0 4px rgba(59, 130, 246, 0.1)' : 'none',
-                transform: hasChanges ? 'translateY(-2px)' : 'none',
-                transition: 'all 0.3s ease'
-              }}
-            >
-              <Save size={20} /> {hasChanges ? 'Simpan Semua Perubahan (Belum Disimpan)' : 'Simpan Semua Perubahan'}
-            </button>
+          <div className={`profile-savebar${hasChanges ? ' is-dirty' : ''}`} role="region" aria-label="Simpan perubahan">
+            <span className="profile-savebar-text" role="status">
+              {hasChanges ? 'Ada perubahan yang belum disimpan.' : 'Semua perubahan sudah tersimpan.'}
+            </span>
+            <div className="profile-savebar-actions">
+              <button type="button" className="btn btn-outline" onClick={handleDiscardChanges} disabled={!hasChanges}>
+                <Undo2 size={16} aria-hidden="true" /> Batalkan
+              </button>
+              <button type="button" className="btn btn-primary" onClick={handleSaveProfile}>
+                <Save size={16} aria-hidden="true" /> Simpan perubahan
+              </button>
+            </div>
           </div>
         </div>
 
       </div>
 
       {pendingPhaseChange && (
-        <ConfirmDialog 
+        <ConfirmDialog
           isOpen={true}
           title="Perubahan Fase Akademik"
           message={`Berdasarkan kalender Anda, saat ini Anda memasuki masa ${
-            pendingPhaseChange === 'uts' ? 'UTS' : 
-            pendingPhaseChange === 'uas' ? 'UAS' : 
-            pendingPhaseChange === 'krs' ? 'KRS & Awal Kuliah' : 
-            pendingPhaseChange === 'khs' ? 'Akhir Semester (KHS)' :
-            pendingPhaseChange === 'libur' ? 'Libur Semester' : 'Perkuliahan Aktif'
+            PHASE_NOTICE_NAMES[pendingPhaseChange] ?? 'Perkuliahan Aktif'
           }. Ingin mengaktifkan mode ini?`}
           icon={Calendar}
           confirmText="Ya, Aktifkan"
@@ -790,17 +782,17 @@ export default function Profile() {
       )}
 
       {isViewingPhoto && profilePicture && (
-        <div className="photo-modal-overlay" onMouseDown={e => e.stopPropagation()} onClick={() => { setIsViewingPhoto(false); setZoomLevel(1); }}>
+        <div className="photo-modal-overlay" role="dialog" aria-modal="true" aria-label="Foto profil" onMouseDown={e => e.stopPropagation()} onClick={() => { setIsViewingPhoto(false); setZoomLevel(1); }}>
           <div className="photo-modal-content" onClick={e => e.stopPropagation()}>
             <div className="photo-zoom-container" ref={zoomContainerRef}>
-              <img src={profilePicture} alt="Full Profile" style={{ height: `${zoomLevel * 60}vh`, width: 'auto' }} />
+              <img src={profilePicture} alt="Foto profil ukuran penuh" style={{ height: `${zoomLevel * 60}vh`, width: 'auto' }} />
             </div>
             <div className="zoom-controls">
-              <button onClick={(e) => { e.stopPropagation(); setZoomLevel(prev => Math.max(prev - 0.25, 0.5)); }} title="Perkecil"><ZoomOut size={18}/></button>
-              <button onClick={(e) => { e.stopPropagation(); setZoomLevel(1); }} title="Reset Zoom"><RotateCcw size={16}/></button>
-              <button onClick={(e) => { e.stopPropagation(); setZoomLevel(prev => Math.min(prev + 0.5, 4)); }} title="Perbesar"><ZoomIn size={18}/></button>
+              <button onClick={(e) => { e.stopPropagation(); setZoomLevel(prev => Math.max(prev - 0.25, 0.5)); }} title="Perkecil" aria-label="Perkecil"><ZoomOut size={18}/></button>
+              <button onClick={(e) => { e.stopPropagation(); setZoomLevel(1); }} title="Reset zoom" aria-label="Reset zoom"><RotateCcw size={16}/></button>
+              <button onClick={(e) => { e.stopPropagation(); setZoomLevel(prev => Math.min(prev + 0.5, 4)); }} title="Perbesar" aria-label="Perbesar"><ZoomIn size={18}/></button>
             </div>
-            
+
             <div className="photo-modal-download-menu">
               <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: '600', marginBottom: '0.5rem' }}>UNDUH FOTO (CROP)</span>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>

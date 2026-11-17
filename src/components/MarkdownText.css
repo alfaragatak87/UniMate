@@ -1,0 +1,47 @@
+.md-text { font-size: inherit; line-height: 1.6; overflow-wrap: anywhere; }
+.md-text > :first-child { margin-top: 0; }
+.md-text > :last-child { margin-bottom: 0; }
+.md-text p { margin: 0 0 0.65rem; }
+.md-text ul, .md-text ol { margin: 0 0 0.65rem; padding-left: 1.3rem; }
+.md-text li { margin-bottom: 0.2rem; }
+.md-text .md-heading { margin: 0.9rem 0 0.4rem; font-size: 1rem; line-height: 1.35; }
+.md-text blockquote {
+  margin: 0 0 0.65rem;
+  padding: 0.1rem 0 0.1rem 0.8rem;
+  border-left: 3px solid var(--border-color, #cbd5e1);
+  opacity: 0.85;
+}
+.md-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.md-inline-code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 5px;
+  background: rgba(100, 116, 139, 0.16);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+.md-code-block {
+  margin: 0 0 0.65rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  overflow-x: auto;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.md-code-block code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* Rumus (KaTeX): blok boleh digulir ke samping, dan teks rumus tidak dipotong di tengah oleh overflow-wrap. */
+.md-math-inline, .md-math-block { overflow-wrap: normal; }
+.md-math-block {
+  margin: 0.4rem 0 0.75rem;
+  padding: 0.25rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.md-math-block .katex-display { margin: 0; }
+.md-math-fallback {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}

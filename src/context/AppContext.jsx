@@ -103,6 +103,8 @@ export function AppProvider({ children }) {
     plan,
     actionOverrides = {},
     allowIdentityMismatch = false,
+    allowDocumentReplacement = false,
+    documentAttachment = null,
     lockManager,
   } = {}) => {
     if (!plan || typeof plan !== 'object') {
@@ -131,7 +133,10 @@ export function AppProvider({ children }) {
       }
 
       // 2. Temukan target semester pada snapshot segar
-      const targetIdx = currentStoredSemesters.findIndex(s => String(s.id) === String(targetSemesterId));
+      let targetIdx = currentStoredSemesters.findIndex(s => String(s.id) === String(targetSemesterId));
+      if (targetIdx < 0 && plan?.targetSemesterName) {
+        targetIdx = currentStoredSemesters.findIndex(s => s.name === plan.targetSemesterName);
+      }
       if (targetIdx < 0) {
         throw new AcademicImportPlanError(
           'semester_not_found',
@@ -146,6 +151,12 @@ export function AppProvider({ children }) {
       // 4. Validasi Stale Plan sedekat mungkin dengan penulisan
       const currentFingerprint = computeSemesterFingerprint(freshTargetSemester);
       if (currentFingerprint !== plan.semesterSnapshot) {
+        console.error('STALE PLAN MISMATCH:', {
+          current: currentFingerprint,
+          plan: plan.semesterSnapshot,
+          freshTargetSemester,
+          planTargetId: plan.targetSemesterId,
+        });
         throw new AcademicImportPlanError(
           'plan_stale',
           'Data semester tujuan telah berubah setelah pratinjau dibuat. Silakan periksa ulang pratinjau.'
@@ -164,6 +175,8 @@ export function AppProvider({ children }) {
       const mergeResult = applyAcademicImportPlan(plan, freshTargetSemester, {
         actionOverrides,
         allowIdentityMismatch,
+        allowDocumentReplacement,
+        documentAttachment,
         isUserConfirmed: true,
       });
 
@@ -203,6 +216,7 @@ export function AppProvider({ children }) {
         updatedCount: mergeResult.updatedCount,
         skippedCount: mergeResult.skippedCount,
         unchangedCount: mergeResult.unchangedCount,
+        documentAttachment,
       });
     });
   }, [semesters, setSemesters]);

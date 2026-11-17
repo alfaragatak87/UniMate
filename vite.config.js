@@ -6,9 +6,9 @@ import { VitePWA } from 'vite-plugin-pwa'
 export const WEB_DEVELOPMENT_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "font-src 'self' data:",
   "connect-src 'self' http://localhost:3000 ws://localhost:3000 ws://127.0.0.1:3000 https: wss:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
@@ -21,9 +21,9 @@ export const WEB_DEVELOPMENT_CSP = [
 export const WEB_PRODUCTION_CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "font-src 'self' data:",
   "connect-src 'self' https: wss:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
@@ -66,7 +66,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // woff2: font Plus Jakarta Sans dihost sendiri harus ikut cache offline, kalau tidak PWA offline jatuh ke font sistem.
+        globPatterns: ['**/*.{js,css,html,woff2}']
       },
       devOptions: {
         enabled: true
@@ -75,7 +77,7 @@ export default defineConfig({
         name: 'UniMate',
         short_name: 'UniMate',
         description: 'Pusat Komando Mahasiswa',
-        theme_color: '#4f46e5',
+        theme_color: '#6236de',
         icons: [
           {
             src: 'icon.png',

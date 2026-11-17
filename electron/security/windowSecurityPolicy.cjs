@@ -1,12 +1,21 @@
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 
+// Hash SHA-256 skrip inline preamble React Fast Refresh yang disuntikkan
+// @vitejs/plugin-react ke index.html saat dev. Tanpa ini React tidak tampil
+// (layar kosong) karena 'unsafe-inline' sengaja dilarang. Hanya dipakai di
+// DEVELOPMENT_CSP. Jika versi plugin-react berubah dan layar kosong lagi,
+// hitung ulang: ambil isi tag <script> inline pertama dari http://localhost:3000/,
+// lalu base64(sha256(isi)). Chromium juga menampilkan hash yang benar di
+// pesan error CSP.
+const DEVELOPMENT_REACT_REFRESH_PREAMBLE_HASH = "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='";
+
 const DEVELOPMENT_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  `script-src 'self' 'unsafe-eval' ${DEVELOPMENT_REACT_REFRESH_PREAMBLE_HASH}`,
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "font-src 'self' data:",
   "connect-src 'self' http://localhost:3000 ws://localhost:3000 https: wss:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
@@ -20,9 +29,9 @@ const DEVELOPMENT_CSP = [
 const PACKAGED_CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "font-src 'self' data:",
   "connect-src 'self' https: wss:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

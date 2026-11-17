@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { registerElectronTestLock } from './helpers/electronLock.mjs';
 
 import constants from '../electron/credentials/constants.cjs';
 import {
@@ -35,23 +36,10 @@ async function removeTestDirectory(directory) {
   await fs.rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+const electronTestLock = registerElectronTestLock({ lockPath: electronTestLockPath });
+
 async function acquireElectronTestLock() {
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    try {
-      await fs.mkdir(electronTestLockPath);
-      let released = false;
-      return async () => {
-        if (released) return;
-        released = true;
-        await fs.rm(electronTestLockPath, { recursive: true, force: true });
-      };
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  }
-  throw new Error('electron_test_lock_timeout');
+  return electronTestLock.acquire();
 }
 
 test('Electron safeStorage bertahan lintas proses dalam profil terisolasi', { timeout: 120_000 }, async () => {

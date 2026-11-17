@@ -15,6 +15,16 @@ export const AI_SENSITIVITIES = Object.freeze({
 export const AI_PROVIDERS = Object.freeze({
   OPENAI: 'openai',
   GEMINI: 'gemini',
+  NVIDIA: 'nvidia',
+});
+
+// Provider yang boleh dipakai untuk request. OpenAI disiapkan tetapi belum aktif.
+export const AI_ACTIVE_PROVIDERS = Object.freeze([AI_PROVIDERS.GEMINI, AI_PROVIDERS.NVIDIA]);
+
+export const AI_PROVIDER_LABELS = Object.freeze({
+  [AI_PROVIDERS.OPENAI]: 'OpenAI',
+  [AI_PROVIDERS.GEMINI]: 'Gemini',
+  [AI_PROVIDERS.NVIDIA]: 'NVIDIA NIM',
 });
 
 export const AI_SELECTION_MODES = Object.freeze({
@@ -90,6 +100,11 @@ export const AI_PROVIDER_ERROR_CODES = Object.freeze({
 
 export const AI_LIMITS = Object.freeze({
   CHAT_MESSAGE_CHARACTERS: 8000,
+  CHAT_HISTORY_MESSAGES: 12,
+  CHAT_HISTORY_MESSAGE_CHARACTERS: 4000,
+  CHAT_ATTACHMENTS: 5,
+  CHAT_ATTACHMENT_CHARACTERS: 20000,
+  CHAT_ATTACHMENT_NAME_CHARACTERS: 120,
   ANALYTICS_ROWS: 50,
   ANALYTICS_AXES: 20,
   DOCUMENT_BYTES: 10 * 1024 * 1024,

@@ -67,7 +67,8 @@ test('production mengaktifkan Gemini Chat dan Scanner tanpa membuka OpenAI atau 
   ]);
   assert.match(mainSource, /createAIGatewayStartup\(\{[\s\S]*?enabled:\s*true/u);
   assert.match(mainSource, /enabledCapabilities:\s*\['chat', 'document_scan'\]/u);
-  assert.match(mainSource, /registerCredentialHandlers\(\{[\s\S]*?mutationsEnabled:\s*true,[\s\S]*?allowedMutationProviders:\s*\['gemini'\]/u);
+  assert.match(mainSource, /registerCredentialHandlers\(\{[\s\S]*?mutationsEnabled:\s*true,[\s\S]*?allowedMutationProviders:\s*\[\.\.\.CREDENTIAL_MUTATION_PROVIDERS\]/u);
+  assert.match(mainSource, /CREDENTIAL_MUTATION_PROVIDERS = Object\.freeze\(\['gemini', 'nvidia'\]\)/u);
   assert.match(mainSource, /registerAIBudgetHandlers\(\{[\s\S]*?mutationsEnabled:\s*false/u);
   assert.match(preloadSource, /createCredentialPreloadBridge\(\{[\s\S]*?mutationsEnabled:\s*true/u);
   assert.match(preloadSource, /createAIBudgetPreloadBridge\(\{[\s\S]*?mutationsEnabled:\s*false/u);

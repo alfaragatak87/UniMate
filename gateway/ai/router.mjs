@@ -1,8 +1,8 @@
 import {
+  AI_ACTIVE_PROVIDERS,
   AI_CONTRACT_VERSION,
   AI_ERROR_CODES,
   AI_PROVIDER_ERROR_CODES,
-  AI_PROVIDERS,
 } from '../../shared/ai/contracts.mjs';
 import { getAIModel } from '../../shared/ai/modelCatalog.mjs';
 import {
@@ -27,10 +27,10 @@ const RESPONSE_ERROR_BY_PROVIDER_ERROR = Object.freeze({
 const ERROR_MESSAGES = Object.freeze({
   [AI_ERROR_CODES.INVALID_REQUEST]: 'Permintaan AI tidak dapat diproses.',
   [AI_ERROR_CODES.INVALID_RESPONSE]: 'Respons provider AI tidak valid.',
-  [AI_ERROR_CODES.QUOTA_EXCEEDED]: 'Kuota Gemini Free Tier tidak tersedia untuk permintaan ini.',
-  [AI_ERROR_CODES.RATE_LIMITED]: 'Gemini sedang membatasi permintaan. Coba kembali setelah jeda.',
-  [AI_ERROR_CODES.PROVIDER_TIMEOUT]: 'Gemini tidak merespons dalam batas waktu.',
-  [AI_ERROR_CODES.PROVIDER_UNAVAILABLE]: 'Gemini tidak tersedia.',
+  [AI_ERROR_CODES.QUOTA_EXCEEDED]: 'Kuota provider AI tidak tersedia untuk permintaan ini.',
+  [AI_ERROR_CODES.RATE_LIMITED]: 'Provider AI sedang membatasi permintaan. Coba kembali setelah jeda.',
+  [AI_ERROR_CODES.PROVIDER_TIMEOUT]: 'Provider AI tidak merespons dalam batas waktu.',
+  [AI_ERROR_CODES.PROVIDER_UNAVAILABLE]: 'Provider AI tidak tersedia. Periksa kunci di Settings.',
   [AI_ERROR_CODES.REQUEST_CANCELLED]: 'Permintaan AI dibatalkan.',
 });
 
@@ -104,7 +104,7 @@ function validateProviders(providers) {
     const model = getAIModel(modelId);
     if (
       model?.selectable !== true
-      || model.provider !== AI_PROVIDERS.GEMINI
+      || !AI_ACTIVE_PROVIDERS.includes(model.provider)
       || provider?.name !== model.provider
       || provider?.modelId !== modelId
       || typeof provider.generate !== 'function'

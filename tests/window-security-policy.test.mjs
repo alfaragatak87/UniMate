@@ -85,9 +85,21 @@ test('CSP development melindungi dokumen utama tanpa membuka script inline', () 
   assert.deepEqual(result.responseHeaders['Content-Security-Policy'], [DEVELOPMENT_CSP]);
   assert.equal(Object.hasOwn(result.responseHeaders, 'content-security-policy'), false);
   assert.equal(scriptDirective.includes("'unsafe-inline'"), false);
+  // Hanya preamble React Fast Refresh yang boleh berjalan inline saat dev,
+  // dan itu lewat hash, bukan 'unsafe-inline'.
+  assert.deepEqual(scriptDirective.match(/'sha256-[A-Za-z0-9+/=]+'/g), [
+    "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='",
+  ]);
   for (const directive of ["object-src 'none'", "frame-src 'none'", "frame-ancestors 'none'"]) {
     assert.equal(DEVELOPMENT_CSP.includes(directive), true);
   }
+});
+
+test('CSP packaged tidak mengizinkan script inline berhash maupun unsafe-inline', () => {
+  const scriptDirective = PACKAGED_CSP.split('; ').find(value => value.startsWith('script-src'));
+
+  assert.equal(scriptDirective, "script-src 'self'");
+  assert.equal(PACKAGED_CSP.includes('sha256-'), false);
 });
 
 test('CSP packaged hanya diterapkan pada entry file yang tepat', () => {

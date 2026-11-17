@@ -1,0 +1,263 @@
+/*
+ * Token tema global dan aksesibilitas dasar (UniMate Evolved).
+ * Diimpor di main.jsx SETELAH ./index.css, sehingga menimpa lewat urutan cascade.
+ * Rasio kontras di bawah dihitung dengan rumus luminansi relatif WCAG 2.x.
+ */
+
+:root {
+  /* Teks sekunder: #64748b = 4.34:1 di atas --bg-color (gagal). #475569 = 6.92:1. */
+  --text-muted: #475569;
+
+  /* Isian tombol/permukaan solid dengan teks putih: putih di atas #2563eb = 5.17:1. */
+  --primary-solid: #2563eb;
+  --primary-solid-hover: #1d4ed8; /* putih di atas #1d4ed8 = 6.70:1 */
+
+  /* Permukaan buram (tooltip grafik) dan garis grid grafik (dekoratif). */
+  --surface-solid: #ffffff;
+  --chart-grid: #e2e8f0;
+
+  /* Warna status untuk TEKS di atas tint-nya (token --success/--warning/--danger lama tetap untuk isian). */
+  --success-fg: #047857;   /* 4.84:1 di atas --success-bg */
+  --success-bg: #d1fae5;
+  --warning-fg: #92400e;   /* 6.37:1 di atas --warning-bg */
+  --warning-bg: #fef3c7;
+  --danger-fg: #b91c1c;    /* 5.30:1 di atas --danger-bg */
+  --danger-bg: #fee2e2;
+  --info-fg: #6d28d9;      /* 5.98:1 di atas --info-bg */
+  --info-bg: #ede9fe;
+  --primary-fg: #1d4ed8;   /* 5.49:1 di atas --primary-bg */
+  --primary-bg: #dbeafe;
+
+  /* Cincin fokus: 4.72:1 di atas --bg-color, 5.17:1 di atas putih (minimum non-teks 3:1). */
+  --focus-ring: #2563eb;
+
+  /*
+   * Aksen per modul (motif "buku rapor": penanda margin, tab aktif, cincin progres, chip).
+   * Rasio = teks -fg di atas tint -bg. Merah/kuning/hijau tetap khusus untuk status.
+   */
+  --accent-tasks-fg: #0f766e;      /* 4.86:1 */
+  --accent-tasks-bg: #ccfbf1;
+  --accent-timetable-fg: #1d4ed8;  /* 5.49:1 */
+  --accent-timetable-bg: #dbeafe;
+  --accent-semesters-fg: #4338ca;  /* 6.41:1 */
+  --accent-semesters-bg: #e0e7ff;
+  --accent-projects-fg: #9a3412;   /* 6.38:1 */
+  --accent-projects-bg: #ffedd5;
+  --accent-thesis-fg: #6d28d9;     /* 5.98:1 */
+  --accent-thesis-bg: #ede9fe;
+  --accent-analytics-fg: #0e7490;  /* 4.79:1 */
+  --accent-analytics-bg: #cffafe;
+  --accent-neutral-fg: #334155;    /* 8.40:1 */
+  --accent-neutral-bg: #e2e8f0;
+}
+
+body.dark {
+  /* --text-muted mode gelap tetap dari index.css (#94a3b8 = 7.13:1 di atas kartu gelap). */
+  --primary-solid: #2563eb; /* putih di atas #3b82f6 hanya 3.68:1, jadi isian tombol tidak memakai --primary-color */
+  --primary-solid-hover: #1e40af;
+  --surface-solid: #141923;
+  --chart-grid: rgba(255, 255, 255, 0.12);
+
+  --success-fg: #34d399;   /* 7.13:1 di atas tint 15% */
+  --success-bg: rgba(52, 211, 153, 0.15);
+  --warning-fg: #fbbf24;   /* 8.02:1 */
+  --warning-bg: rgba(251, 191, 36, 0.15);
+  --danger-fg: #f87171;    /* 5.36:1 */
+  --danger-bg: rgba(248, 113, 113, 0.15);
+  --info-fg: #a78bfa;      /* 5.32:1 */
+  --info-bg: rgba(167, 139, 250, 0.15);
+  --primary-fg: #60a5fa;   /* 5.62:1 */
+  --primary-bg: rgba(96, 165, 250, 0.15);
+
+  --focus-ring: #60a5fa;   /* 7.19:1 di atas kartu gelap */
+
+  /* Aksen per modul, mode gelap: teks -fg di atas tint 15% pada kartu gelap #141923. */
+  --accent-tasks-fg: #2dd4bf;      /* 7.01:1 */
+  --accent-tasks-bg: rgba(45, 212, 191, 0.15);
+  --accent-timetable-fg: #60a5fa;  /* 5.40:1 */
+  --accent-timetable-bg: rgba(96, 165, 250, 0.15);
+  --accent-semesters-fg: #a5b4fc;  /* 6.56:1 */
+  --accent-semesters-bg: rgba(165, 180, 252, 0.15);
+  --accent-projects-fg: #fdba74;   /* 7.58:1 */
+  --accent-projects-bg: rgba(253, 186, 116, 0.15);
+  --accent-thesis-fg: #a78bfa;     /* 5.11:1 */
+  --accent-thesis-bg: rgba(167, 139, 250, 0.15);
+  --accent-analytics-fg: #67e8f9;  /* 8.48:1 */
+  --accent-analytics-bg: rgba(103, 232, 249, 0.15);
+  --accent-neutral-fg: #cbd5e1;    /* 8.30:1 */
+  --accent-neutral-bg: rgba(203, 213, 225, 0.15);
+}
+
+/*
+ * Fokus keyboard yang terlihat. :where() menjaga spesifisitas serendah mungkin,
+ * jadi komponen yang sudah punya pengganti fokus sendiri (mis. .form-input:focus
+ * dengan border dan outline: none) tidak tertimpa.
+ */
+:where(a, button, summary, select, textarea, input, [role='button'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Hover kursus di Dashboard: bg #eff6ff hard-coded membuat teks terang tak terbaca di mode gelap (1.04:1). */
+body.dark .course-item:hover {
+  background: var(--primary-bg);
+}
+
+/* Ruang di dasar area konten supaya tombol chat melayang (kanan bawah, 56px + 2rem) tidak menutupi konten terakhir. */
+@media (min-width: 769px) {
+  .main-content {
+    padding-bottom: 6.5rem;
+  }
+}
+
+/*
+ * Indikator pemuatan: komponen memakai kelas animate-spin dan animation: 'spin ...' inline, tetapi
+ * keyframes spin tidak pernah didefinisikan (tidak ada Tailwind), sehingga ikon tidak berputar.
+ */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+/* Hover tombol ikon bahaya: bg #fef2f2 hard-coded membuat teks tak terbaca di mode gelap dan kontras terang hanya sekitar 3.4:1. */
+.btn-icon-danger:hover {
+  background-color: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+/* Hover menu konteks avatar: bg #f1f5f9 hard-coded dengan teks terang di mode gelap. */
+body.dark .avatar-context-menu button:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/*
+ * Komponen Modal (kelas .modal-sheet, hanya dari components/Modal.jsx): tombol tutup 44px di semua ukuran,
+ * dan di layar kecil menjadi bottom sheet. Modal buatan sendiri yang memakai .modal-overlay tidak terpengaruh.
+ */
+.modal-sheet .modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.5rem -0.5rem -0.5rem 0;
+}
+
+.modal-sheet .modal-content:focus {
+  outline: none;
+}
+
+/* Di atas bar navigasi bawah (z-index 100) dan tombol chat (1000), supaya aksi di dasar sheet tidak tertutup. */
+.modal-overlay.modal-sheet {
+  z-index: 1100;
+}
+
+@keyframes modal-sheet-up {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .modal-overlay.modal-sheet {
+    align-items: flex-end;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  /* !important: max-width di-set inline oleh Modal lewat prop width. */
+  .modal-sheet .modal-content {
+    max-width: none !important;
+    max-height: 92dvh;
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 1rem 1rem 0 0;
+    background-color: var(--surface-solid);
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: modal-sheet-up 200ms ease-out;
+  }
+
+  .modal-sheet .modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 0.75rem 1rem;
+    background-color: var(--surface-solid);
+  }
+
+  .modal-sheet .modal-body {
+    padding: 1rem;
+  }
+
+  /* Input minimal 16px supaya iOS tidak memperbesar halaman saat fokus. */
+  .modal-sheet .form-input {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+
+  /* Aksi formulir menempel di dasar sheet, dalam jangkauan jempol. */
+  .modal-sheet .form-actions {
+    position: sticky;
+    bottom: 0;
+    flex-direction: row;
+    margin: 1rem -1rem 0;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--border-color);
+    background-color: var(--surface-solid);
+  }
+
+  .modal-sheet .form-actions .btn {
+    flex: 1;
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+}
+
+/* Hormati preferensi kurangi gerakan. Spinner pemuatan (.spin-anim) tetap berputar sebagai umpan balik. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .spin-anim {
+    animation-duration: 0.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+
+  .animate-spin,
+  [style*='animation: spin'] {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+
+  .nav-item:hover,
+  .profile-badge:hover,
+  .live-clock-widget:hover,
+  .zoom-controls button:hover,
+  .photo-modal-close:hover,
+  .stat-card:hover,
+  .stat-card:hover .stat-decoration,
+  .card:hover,
+  .dashboard-card:hover,
+  .course-item:hover,
+  .task-item:hover,
+  .kanban-card:hover,
+  .ai-chat-button:hover,
+  .ai-scanner-dropzone:hover,
+  .ai-scanner-quick-card:hover {
+    transform: none;
+  }
+}

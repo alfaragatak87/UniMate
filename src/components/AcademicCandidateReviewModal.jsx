@@ -77,9 +77,10 @@ export default function AcademicCandidateReviewModal({
   });
 
   const [plannedSemesterId, setPlannedSemesterId] = useState(() => {
-    // Cari semester yang cocok dengan semesterNumber atau semesterName jika ada
-    if (candidate.semesterNumber) {
-      const match = semesters.find(s => s.name && s.name.includes(String(candidate.semesterNumber)));
+    const semNum = candidate.semesterNumber ?? candidate.semester;
+    if (semNum !== null && semNum !== undefined) {
+      const semRegex = new RegExp(`(?:semester|smt)\\s*${semNum}\\b`, 'i');
+      const match = semesters.find(s => s.name && semRegex.test(s.name));
       if (match) return match.id;
     }
     const current = semesters.find(s => s.status === 'current');
@@ -235,6 +236,37 @@ export default function AcademicCandidateReviewModal({
 
   const handleSelectAll = (select) => {
     setCoursesDraft(prev => prev.map(c => ({ ...c, included: select })));
+    setIsDirty(true);
+  };
+
+  const handleAddCourse = () => {
+    setCoursesDraft(prev => {
+      const newCourse = {
+        id: `candidate-manual-${Date.now()}`,
+        code: '',
+        name: '',
+        sks: 2,
+        grade: isKhs ? 'A' : '',
+        sourceGrade: '',
+        point: isKhs ? 4.0 : null,
+        gradePoint: isKhs ? 4.0 : null,
+        sourcePoint: null,
+        class: '',
+        day: '',
+        timeStart: '',
+        timeEnd: '',
+        room: '',
+        lecturer: '',
+        mode: '',
+        schedules: [],
+        included: true,
+        needsReview: true,
+        reviewReasons: ['manual_addition', 'course_name_empty'],
+        evidence: { rawLine: '(Ditambahkan manual oleh pengguna)' },
+      };
+      return [...prev, newCourse];
+    });
+    setActiveCourseIndex(coursesDraft.length);
     setIsDirty(true);
   };
 
@@ -665,6 +697,24 @@ export default function AcademicCandidateReviewModal({
                 >
                   Abaikan Semua
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={handleAddCourse}
+                  style={{
+                    padding: '0.25rem 0.65rem',
+                    fontSize: '0.75rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    fontWeight: 600,
+                    color: 'var(--primary-color)',
+                    borderColor: 'var(--primary-color)',
+                  }}
+                  title="Tambah baris mata kuliah secara manual jika ada yang terlewat dari dokumen"
+                >
+                  + Tambah Mata Kuliah
+                </button>
                 {stats.reviewCount > 0 && (
                   <label
                     style={{
@@ -690,6 +740,49 @@ export default function AcademicCandidateReviewModal({
                 )}
               </div>
             </div>
+
+            {/* Indikator Kesesuaian Total SKS Dokumen vs Kandidat */}
+            {candidate.summary?.totalSks !== null && candidate.summary?.totalSks !== undefined && (
+              stats.totalSks !== candidate.summary.totalSks ? (
+                <div
+                  style={{
+                    padding: '0.6rem 0.85rem',
+                    borderRadius: '8px',
+                    backgroundColor: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    color: '#92400e',
+                    fontSize: '0.8rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  <AlertTriangle size={15} color="#d97706" />
+                  <span>
+                    Perhatian: Total SKS kandidat ({stats.totalSks} SKS) berbeda dengan Total SKS yang tercetak pada dokumen ({candidate.summary.totalSks} SKS). Periksa baris di bawah atau gunakan tombol "+ Tambah Mata Kuliah" untuk melengkapinya.
+                  </span>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: '0.5rem 0.75rem',
+                    borderRadius: '8px',
+                    backgroundColor: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
+                    color: '#166534',
+                    fontSize: '0.78rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  <CheckCircle size={14} color="#16a34a" />
+                  <span>Total SKS kandidat ({stats.totalSks} SKS) sesuai dengan Total SKS tercetak pada dokumen ({candidate.summary.totalSks} SKS).</span>
+                </div>
+              )
+            )}
 
             {/* Peringatan Bentrok Jadwal Realtime */}
             {scheduleClashes.length > 0 && (
@@ -923,7 +1016,7 @@ export default function AcademicCandidateReviewModal({
                           <span style={{ color: 'var(--text-muted)' }}>Jam:</span>
                           <input
                             type="text"
-                            placeholder="08:00"
+                            placeholder="--:--"
                             value={c.timeStart || ''}
                             onClick={e => e.stopPropagation()}
                             onChange={e => handleCourseFieldChange(actualIndex, 'timeStart', e.target.value)}
@@ -942,7 +1035,7 @@ export default function AcademicCandidateReviewModal({
                           <span>-</span>
                           <input
                             type="text"
-                            placeholder="10:30"
+                            placeholder="--:--"
                             value={c.timeEnd || ''}
                             onClick={e => e.stopPropagation()}
                             onChange={e => handleCourseFieldChange(actualIndex, 'timeEnd', e.target.value)}
@@ -964,7 +1057,7 @@ export default function AcademicCandidateReviewModal({
                           <span style={{ color: 'var(--text-muted)' }}>Kls:</span>
                           <input
                             type="text"
-                            placeholder="A"
+                            placeholder="-"
                             value={c.class || ''}
                             onClick={e => e.stopPropagation()}
                             onChange={e => handleCourseFieldChange(actualIndex, 'class', e.target.value)}
@@ -985,12 +1078,12 @@ export default function AcademicCandidateReviewModal({
                           <span style={{ color: 'var(--text-muted)' }}>Ruang:</span>
                           <input
                             type="text"
-                            placeholder="R.301 / Lab"
+                            placeholder="Ruang (opsional)"
                             value={c.room || ''}
                             onClick={e => e.stopPropagation()}
                             onChange={e => handleCourseFieldChange(actualIndex, 'room', e.target.value)}
                             style={{
-                              width: '85px',
+                              width: '100px',
                               padding: '0.2rem 0.35rem',
                               fontSize: '0.75rem',
                               borderRadius: '4px',
@@ -1005,7 +1098,7 @@ export default function AcademicCandidateReviewModal({
                           <span style={{ color: 'var(--text-muted)' }}>Dosen:</span>
                           <input
                             type="text"
-                            placeholder="Nama Dosen"
+                            placeholder="Dosen (opsional)"
                             value={c.lecturer || ''}
                             onClick={e => e.stopPropagation()}
                             onChange={e => handleCourseFieldChange(actualIndex, 'lecturer', e.target.value)}
@@ -1020,6 +1113,12 @@ export default function AcademicCandidateReviewModal({
                             }}
                           />
                         </div>
+
+                        {!c.day && !c.timeStart && !c.timeEnd && !c.room && (
+                          <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', fontStyle: 'italic', marginLeft: 'auto' }}>
+                            Tanpa jadwal terdeteksi (opsional)
+                          </span>
+                        )}
                       </div>
 
                       {/* Pembanding Jadwal Existing di Semester Tujuan */}
@@ -1072,6 +1171,8 @@ export default function AcademicCandidateReviewModal({
                                 if (r === 'grade_unrecognized') return 'Nilai huruf tidak dikenal';
                                 if (r === 'course_name_empty') return 'Nama mata kuliah kosong';
                                 if (r === 'unverified_grade_point') return 'Bobot nilai belum diverifikasi';
+                                if (r === 'manual_addition') return 'Ditambahkan manual (silakan lengkapi)';
+                                if (r === 'total_sks_mismatch') return 'Total SKS dokumen berbeda dengan kandidat';
                                 return r;
                               })
                               .join(' · ') || 'Informasi baris ambigu'}

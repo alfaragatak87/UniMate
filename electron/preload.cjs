@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const { createCredentialPreloadBridge } = require('./ipc/credentialPreloadBridge.cjs');
 const { createAIBudgetPreloadBridge } = require('./ipc/budgetPreloadBridge.cjs');
 const { createAIPreferencePreloadBridge } = require('./ipc/preferencePreloadBridge.cjs');
+const { createOfficePreloadBridge } = require('./ipc/officePreloadBridge.cjs');
 
 const credentialBridge = createCredentialPreloadBridge({
   ipcRenderer,
@@ -12,6 +13,7 @@ const budgetBridge = createAIBudgetPreloadBridge({
   mutationsEnabled: false,
 });
 const preferenceBridge = createAIPreferencePreloadBridge({ ipcRenderer });
+const officeBridge = createOfficePreloadBridge({ ipcRenderer });
 
 contextBridge.exposeInMainWorld('electronAPI', {
   minimizeWindow: () => ipcRenderer.send('window-minimize'),
@@ -28,11 +30,26 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ...credentialBridge,
   ...budgetBridge,
   ...preferenceBridge,
+  ...officeBridge,
   getAIRuntimeStatus: () => ipcRenderer.invoke('unimate:ai:status', {
     schemaVersion: 2,
     operation: 'status',
   }),
   requestAI: (request) => ipcRenderer.invoke('unimate:ai:request', request),
+  getAIProviderSettings: () => ipcRenderer.invoke('unimate:ai:provider-settings', {
+    schemaVersion: 1,
+    operation: 'status',
+  }),
+  updateAIProviderSettings: (nvidiaModel) => ipcRenderer.invoke('unimate:ai:provider-settings', {
+    schemaVersion: 1,
+    operation: 'update',
+    nvidiaModel,
+  }),
+  // Hanya dipanggil dari tombol "Test koneksi" di Settings.
+  testAIProviderConnection: (provider) => ipcRenderer.invoke('unimate:ai:provider-test', {
+    schemaVersion: 1,
+    provider,
+  }),
   cancelAI: (requestId) => ipcRenderer.invoke('unimate:ai:cancel', {
     schemaVersion: 2,
     requestId,

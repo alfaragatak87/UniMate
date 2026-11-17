@@ -75,6 +75,7 @@ function createMockCredentialService(options = {}) {
         providers: {
           openai: providerState(CREDENTIAL_PROVIDERS.OPENAI),
           gemini: providerState(CREDENTIAL_PROVIDERS.GEMINI),
+          nvidia: providerState(CREDENTIAL_PROVIDERS.NVIDIA),
         },
       };
     },
@@ -187,7 +188,11 @@ test('controller hanya mengekspos execute dan status tanpa secret', async () => 
     status: {
       schemaVersion: CREDENTIAL_CONTRACT_VERSION,
       storage: CREDENTIAL_STORAGE_STATES.READY,
-      providers: { openai: CREDENTIAL_STATES.CONFIGURED, gemini: CREDENTIAL_STATES.MISSING },
+      providers: {
+        openai: CREDENTIAL_STATES.CONFIGURED,
+        gemini: CREDENTIAL_STATES.MISSING,
+        nvidia: CREDENTIAL_STATES.MISSING,
+      },
     },
   });
   assertSanitized(response);

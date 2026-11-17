@@ -73,6 +73,7 @@ function createMemoryCredentialService() {
         providers: {
           openai: credentials.has('openai') ? 'configured' : 'missing',
           gemini: credentials.has('gemini') ? 'configured' : 'missing',
+          nvidia: credentials.has('nvidia') ? 'configured' : 'missing',
         },
       };
     },
@@ -150,7 +151,7 @@ test('IPC credential default hanya memasang status dan tidak mengekspos mutasi',
   assert.equal(ipcMain.handlers.has(CREDENTIAL_IPC_CHANNELS.MUTATE), false);
   const result = await ipcMain.invoke(CREDENTIAL_IPC_CHANNELS.STATUS, trusted.event, statusRequest());
   assert.equal(result.ok, true);
-  assert.deepEqual(result.response.status.providers, { openai: 'missing', gemini: 'missing' });
+  assert.deepEqual(result.response.status.providers, { openai: 'missing', gemini: 'missing', nvidia: 'missing' });
   registration.dispose();
   assert.equal(ipcMain.handlers.size, 0);
 });

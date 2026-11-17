@@ -138,8 +138,9 @@ export const credentialClient = createCredentialClient({
     && typeof electronApi?.mutateCredential === 'function'
     ? request => electronApi.mutateCredential(request)
     : null,
+  // OpenAI disiapkan tetapi belum aktif, jadi kuncinya belum bisa disimpan dari UI.
   allowedMutationProviders: electronApi?.credentialMutationsEnabled === true
     && typeof electronApi?.mutateCredential === 'function'
-    ? ['gemini']
+    ? ['gemini', 'nvidia']
     : [],
 });

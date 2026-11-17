@@ -1,0 +1,314 @@
+/*
+ * Identitas visual ungu UniMate untuk shell (sidebar, header, tombol AI, lembar "Lainnya") dan Dashboard saja.
+ * Token --v-* hanya didefinisikan di sini. Token lama (--primary-solid, --surface-solid, dst.) TIDAK diubah di :root;
+ * ia hanya diikat ulang di dalam elemen berlingkup di bawah, sehingga halaman lain tetap tampil seperti sebelumnya.
+ * Tanpa gradasi: semua warna solid, garis dekoratif satu warna + opasitas rendah.
+ * Rasio kontras (WCAG) dihitung dan dijaga di tests/theme-contrast.test.mjs. Arah desain: DESIGN.md.
+ */
+
+:root {
+  --v-bg: #f6f4fd;
+  --v-surface: #ffffff;
+  --v-sidebar: #ffffff;
+  --v-tint: #ede8fb;
+  --v-border: #ddd6f2;
+  --v-text: #1a1736;          /* 17,22:1 di atas --v-surface */
+  --v-muted: #55507a;         /* 7,46:1 di atas --v-surface, 6,23:1 di atas --v-tint */
+  --v-solid: #6236de;         /* putih di atasnya 6,77:1 */
+  --v-solid-hover: #4f25c0;   /* putih 8,90:1 */
+  --v-fg: #5a2fcb;            /* teks/tautan ungu: 7,77:1 di atas --v-surface, 6,49:1 di atas --v-tint */
+  --v-fg-bg: #ede8fb;
+  --v-blue-fg: #1d4ed8;       /* penanda panel waktu */
+  --v-teal-fg: #0f766e;       /* penanda panel tugas */
+  --v-focus: #6236de;
+  --v-art: #6236de;
+  --v-art-opacity: 0.14;      /* garis yang bisa berada di belakang teks: teks sekunder tetap 4,92:1 */
+  --v-art-strong: 0.5;        /* pita di zona tanpa teks (kanan banner, dasar sidebar, sudut panel kosong) */
+  --v-shadow-card: 0 1px 2px rgba(42, 22, 110, 0.05), 0 12px 32px -14px rgba(98, 54, 222, 0.24);
+  --v-shadow-solid: 0 8px 20px -8px rgba(98, 54, 222, 0.55);
+}
+
+body.dark {
+  --v-bg: #0d1024;
+  --v-surface: #151936;
+  --v-sidebar: #0a0c1e;
+  --v-tint: #1e1a4f;
+  --v-border: #2b3060;
+  --v-text: #f3f1ff;          /* 15,39:1 */
+  --v-muted: #a8a4cb;         /* 7,22:1 di atas --v-surface */
+  --v-solid: #6c47e8;         /* putih 5,67:1 */
+  --v-solid-hover: #5b38d4;   /* putih 7,09:1 */
+  --v-fg: #b9a8ff;            /* 6,02:1 di atas tint 16% pada kartu */
+  --v-fg-bg: rgba(185, 168, 255, 0.16);
+  --v-blue-fg: #7db2ff;
+  --v-teal-fg: #4fd6c4;
+  --v-focus: #b9a8ff;
+  --v-art: #9b86ff;
+  --v-art-opacity: 0.18;      /* 28% gagal (4,01:1); 18% menjaga teks sekunder >= 4,77:1 */
+  --v-art-strong: 0.62;
+  --v-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 14px 34px -18px rgba(0, 0, 0, 0.7);
+  --v-shadow-solid: 0 8px 22px -8px rgba(108, 71, 232, 0.7);
+}
+
+/* ------------------------------------------------------------ lingkup: ikat ulang token lama */
+:is(.sidebar, .top-header, .dash, .ai-chat-widget, .more-list) {
+  --surface-solid: var(--v-surface);
+  --card-bg: var(--v-surface);
+  --border-color: var(--v-border);
+  --text-main: var(--v-text);
+  --text-muted: var(--v-muted);
+  --primary-solid: var(--v-solid);
+  --primary-solid-hover: var(--v-solid-hover);
+  --primary-color: var(--v-solid);
+  --primary-hover: var(--v-solid-hover);
+  --primary-fg: var(--v-fg);
+  --primary-bg: var(--v-fg-bg);
+  --focus-ring: var(--v-focus);
+}
+
+.sidebar {
+  --surface-solid: var(--v-sidebar);
+  --card-bg: var(--v-sidebar);
+}
+
+/* Latar halaman lavender hanya saat Dashboard tampil; halaman lain tetap memakai --bg-color lamanya. */
+body .app-layout:has(.dash) {
+  --bg-color: var(--v-bg);
+  background-color: var(--v-bg);
+}
+
+/* index.css memberi latar gelap .app-layout sebuah radial-gradient: shorthand ini menggantinya dengan warna solid. */
+body.dark .app-layout:has(.dash) {
+  background: var(--v-bg);
+}
+
+/* Teks logo di sidebar gelap memakai gradasi biru (index.css): diganti warna ungu solid. */
+body.dark .sidebar .sidebar-logo .brand-text {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--v-fg);
+}
+
+/* ------------------------------------------------------------ sidebar: item aktif = pil ungu solid (desktop) */
+@media (min-width: 769px) {
+  .sidebar .nav-item.active {
+    background-color: var(--v-solid);
+    color: #ffffff;
+    box-shadow: var(--v-shadow-solid);
+  }
+
+  .sidebar .nav-item.active::before {
+    display: none;
+  }
+
+  .sidebar .nav-item.active:hover {
+    background-color: var(--v-solid-hover);
+  }
+
+  .sidebar .nav-item.active .nav-flag {
+    --flag-tone: #ffffff;
+    color: #ffffff;
+  }
+
+  .sidebar.collapsed .nav-item.active .nav-flag-dot {
+    color: var(--v-solid);
+  }
+}
+
+.sidebar .nav-item:not(.active):hover {
+  background-color: var(--v-tint);
+}
+
+/* ------------------------------------------------------------ header: kapsul berbingkai (posisi tidak berubah) */
+.top-header .live-clock-widget {
+  padding-right: 0.5rem;
+  border: 1px solid var(--v-border);
+  border-radius: 999px;
+  background-color: var(--v-surface);
+  box-shadow: var(--v-shadow-card);
+}
+
+.top-header .clock-date-btn {
+  border-radius: 999px;
+}
+
+.top-header .shell-icon-btn,
+.top-header .profile-badge {
+  border: 1px solid var(--v-border);
+  border-radius: 999px;
+  background-color: var(--v-surface);
+  box-shadow: var(--v-shadow-card);
+}
+
+.top-header .shell-icon-btn:hover,
+.top-header .profile-badge:hover {
+  border-color: var(--v-border);
+  background-color: var(--v-tint);
+}
+
+/* ------------------------------------------------------------ pita garis (gaya gambar referensi) */
+/*
+ * Tiap pita = puluhan garis sejajar yang berpilin + bidang gelombang solid (src/assets/art/ribbon-*.svg, dibuat oleh
+ * scripts/gen-ribbons.mjs). Enam bentuk berbeda untuk tempat yang berbeda, supaya tidak monoton.
+ * SVG satu warna dipakai sebagai mask: warna (--v-art) dan opasitas mengikuti token, terang dan gelap konsisten.
+ * Dua tingkat: --v-art-strong hanya di zona tanpa teks; --v-art-opacity (samar, kontras teks teruji) bila bisa
+ * berada di belakang teks.
+ * .top-header sudah position: sticky dan .sidebar position: fixed di layar kecil (index.css): keduanya tidak boleh
+ * ditimpa. Sidebar baru diberi relative di desktop, tempat ia item flex statis; di HP cukup isolation.
+ */
+.dash-focus,
+.dash-panel--tasks,
+.dash-panel--summary,
+.dash-panel--trend,
+.dash-panel--courses {
+  position: relative;
+}
+
+@media (min-width: 769px) {
+  .sidebar {
+    position: relative;
+  }
+}
+
+.sidebar,
+.top-header,
+.dash-focus,
+.dash-panel {
+  isolation: isolate;
+}
+
+.top-header::before,
+.sidebar::after,
+.dash-focus::before,
+.dash-panel--tasks:has(.dash-empty)::after,
+.dash-panel--trend:has(.dash-empty)::after,
+.dash-panel--courses::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: var(--v-art);
+  opacity: var(--v-art-strong);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+/* Header: pita menukik di sisi kiri yang kosong, tidak di belakang kapsul jam, tema, dan profil. */
+.top-header::before {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 30rem;
+  -webkit-mask-image: url('./assets/art/ribbon-header.svg');
+  mask-image: url('./assets/art/ribbon-header.svg');
+}
+
+/* Sidebar: bidang gelombang dan pita di dasar; tingginya menyusut otomatis bila menu butuh ruang. */
+.sidebar::after {
+  display: none;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(0px, calc(100% - 620px), 300px);
+  -webkit-mask-image: url('./assets/art/ribbon-sidebar.svg');
+  mask-image: url('./assets/art/ribbon-sidebar.svg');
+}
+
+@media (min-width: 769px) {
+  .sidebar:not(.collapsed)::after {
+    display: block;
+  }
+}
+
+/*
+ * Kartu fokus: pita naik dari bawah tengah ke kanan atas, di belakang ilustrasi laptop dan buku.
+ * Kuat hanya bila ilustrasi tampil (teks diberi ruang di kanan); selain itu teks bisa melintas, jadi samar.
+ */
+.dash-focus::before {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  opacity: var(--v-art-opacity);
+  -webkit-mask-image: url('./assets/art/ribbon-banner.svg');
+  mask-image: url('./assets/art/ribbon-banner.svg');
+}
+
+@container dash (min-width: 48rem) {
+  .dash-focus::before {
+    width: min(64%, 34rem);
+    opacity: var(--v-art-strong);
+  }
+}
+
+/* Panel tugas kosong: pita turun dari kanan atas ke bawah. */
+.dash-panel--tasks:has(.dash-empty)::after {
+  right: 0;
+  bottom: 0;
+  width: min(55%, 420px);
+  height: min(100%, 170px);
+  -webkit-mask-image: url('./assets/art/ribbon-corner-c.svg');
+  mask-image: url('./assets/art/ribbon-corner-c.svg');
+}
+
+/* Perkembangan IPS kosong: pita naik tajam ke kanan bawah. Panel berisi grafik tidak diberi pita. */
+.dash-panel--trend:has(.dash-empty)::after {
+  right: 0;
+  bottom: 0;
+  width: min(60%, 420px);
+  height: min(100%, 160px);
+  -webkit-mask-image: url('./assets/art/ribbon-corner-a.svg');
+  mask-image: url('./assets/art/ribbon-corner-a.svg');
+}
+
+/* Mata kuliah: gelombang rendah di dasar; samar saat berisi daftar. */
+.dash-panel--courses::after {
+  right: 0;
+  bottom: 0;
+  width: min(70%, 700px);
+  height: min(100%, 120px);
+  opacity: var(--v-art-opacity);
+  -webkit-mask-image: url('./assets/art/ribbon-corner-b.svg');
+  mask-image: url('./assets/art/ribbon-corner-b.svg');
+}
+
+.dash-panel--courses:has(.dash-empty)::after {
+  opacity: var(--v-art-strong);
+}
+
+/* Di bawah 1100px sisi kiri header (di samping sidebar lebar) terlalu sempit: pita jadi potongan kecil, jadi disembunyikan. */
+@media (max-width: 1100px) {
+  .top-header::before {
+    display: none;
+  }
+}
+
+/* Kartu dan panel sempit: teks bisa melintas di atas pita, jadi pita memakai opasitas samar yang kontrasnya teruji. */
+@container dash (max-width: 40rem) {
+  .dash-panel--tasks:has(.dash-empty)::after,
+  .dash-panel--trend:has(.dash-empty)::after,
+  .dash-panel--courses:has(.dash-empty)::after {
+    opacity: var(--v-art-opacity);
+  }
+}
+
+/* Mode kontras tinggi Windows: dekorasi dimatikan. */
+@media (forced-colors: active) {
+  .top-header::before,
+  .sidebar::after,
+  .sidebar:not(.collapsed)::after,
+  .dash-focus::before,
+  .dash-panel::after,
+  .dash-focus-art {
+    display: none;
+  }
+
+  /* Latar pil dilucuti sistem dan bilah kiri disembunyikan: item aktif diberi garis tepi warna sistem. */
+  .sidebar .nav-item.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

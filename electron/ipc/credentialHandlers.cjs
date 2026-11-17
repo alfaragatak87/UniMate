@@ -6,7 +6,7 @@ const CREDENTIAL_IPC_CHANNELS = Object.freeze({
   MUTATE: 'unimate:credentials:mutate',
 });
 
-const CREDENTIAL_PROVIDER_VALUES = Object.freeze(['openai', 'gemini']);
+const CREDENTIAL_PROVIDER_VALUES = Object.freeze(['openai', 'gemini', 'nvidia']);
 
 const ERROR_MESSAGES = Object.freeze({
   invalid_request: 'Permintaan credential tidak valid.',

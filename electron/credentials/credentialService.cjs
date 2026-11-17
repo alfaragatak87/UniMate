@@ -92,6 +92,8 @@ function createCredentialService(options = {}) {
     fileStore,
     encryptionAdapter,
     now = () => new Date(),
+    // Sumber kunci cadangan khusus development (.env). Dipakai HANYA bila slot SafeStorage kosong.
+    fallbackCredentialSource = null,
   } = options;
 
   if (typeof fileStore?.read !== 'function' || typeof fileStore?.write !== 'function') {
@@ -99,6 +101,26 @@ function createCredentialService(options = {}) {
   }
   assertAdapter(encryptionAdapter);
   if (typeof now !== 'function') throw new TypeError('Sumber waktu credential tidak valid');
+  if (fallbackCredentialSource !== null && typeof fallbackCredentialSource?.read !== 'function') {
+    throw new TypeError('Sumber credential cadangan tidak valid');
+  }
+
+  function statesFor(state) {
+    return Object.freeze(Object.fromEntries(CREDENTIAL_PROVIDER_VALUES.map(provider => [provider, state])));
+  }
+
+  async function readFallbackCredential(provider) {
+    if (fallbackCredentialSource === null) return null;
+    let value;
+    try {
+      value = await fallbackCredentialSource.read(provider);
+    } catch {
+      return null;
+    }
+    if (typeof value !== 'string') return null;
+    const { validateCredentialValue } = await validationModule;
+    return validateCredentialValue(value).valid ? value : null;
+  }
 
   let mutationQueue = Promise.resolve();
 
@@ -191,7 +213,7 @@ function createCredentialService(options = {}) {
         return Object.freeze({
           schemaVersion: CREDENTIAL_CONTRACT_VERSION,
           storage: CREDENTIAL_STORAGE_STATES.UNAVAILABLE,
-          providers: Object.freeze({ openai: CREDENTIAL_STATES.UNAVAILABLE, gemini: CREDENTIAL_STATES.UNAVAILABLE }),
+          providers: statesFor(CREDENTIAL_STATES.UNAVAILABLE),
         });
       }
 
@@ -205,14 +227,14 @@ function createCredentialService(options = {}) {
         return Object.freeze({
           schemaVersion: CREDENTIAL_CONTRACT_VERSION,
           storage: CREDENTIAL_STORAGE_STATES.MISSING,
-          providers: Object.freeze({ openai: CREDENTIAL_STATES.MISSING, gemini: CREDENTIAL_STATES.MISSING }),
+          providers: statesFor(CREDENTIAL_STATES.MISSING),
         });
       }
       if (stored.status !== 'ready' || stored.envelope.encryption !== encryptionAdapter.id) {
         return Object.freeze({
           schemaVersion: CREDENTIAL_CONTRACT_VERSION,
           storage: CREDENTIAL_STORAGE_STATES.CORRUPT,
-          providers: Object.freeze({ openai: CREDENTIAL_STATES.CORRUPT, gemini: CREDENTIAL_STATES.CORRUPT }),
+          providers: statesFor(CREDENTIAL_STATES.CORRUPT),
         });
       }
       return Object.freeze({
@@ -283,9 +305,20 @@ function createCredentialService(options = {}) {
       let loaded = false;
 
       for (let attempt = 0; attempt <= CREDENTIAL_ROTATION_RETRY_LIMIT; attempt += 1) {
-        const envelope = await readEnvelope({ allowMissing: false });
-        const record = envelope.records[provider];
-        if (record === undefined) throw new CredentialServiceError('credential_missing');
+        let envelope = null;
+        try {
+          envelope = await readEnvelope({ allowMissing: false });
+        } catch (error) {
+          if (error?.code !== 'credential_missing') throw error;
+        }
+        const record = envelope?.records[provider];
+        if (record === undefined) {
+          const fallback = await readFallbackCredential(provider);
+          if (fallback === null) throw new CredentialServiceError('credential_missing');
+          credential = fallback;
+          loaded = true;
+          break;
+        }
 
         let decrypted;
         try {

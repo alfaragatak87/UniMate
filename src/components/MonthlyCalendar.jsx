@@ -1,20 +1,32 @@
 import { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { parseLocalDate } from '../utils/taskBoard';
+
+// Gaya .tasks-cal-* ada di pages/tasks.css (satu-satunya pemakai komponen ini adalah halaman Tasks).
+
+const MONTH_NAMES = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+const WEEK_DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const MAX_DOTS = 3;
+
+// 'YYYY-MM-DD' dibaca sebagai tanggal lokal; format lain tetap dicoba seperti sebelumnya.
+function toEventDate(deadline) {
+  const local = parseLocalDate(deadline);
+  if (local) return local;
+  const parsed = new Date(deadline);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 export default function MonthlyCalendar({ events = [], onEventClick }) {
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(() => new Date());
 
-  // Helpers
   const currentYear = currentDate.getFullYear();
   const currentMonth = currentDate.getMonth();
 
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-  const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay(); // 0 = Sunday
-
-  const monthNames = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-  ];
+  const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay(); // 0 = Minggu
 
   const handlePrevMonth = () => {
     setCurrentDate(new Date(currentYear, currentMonth - 1, 1));
@@ -29,14 +41,15 @@ export default function MonthlyCalendar({ events = [], onEventClick }) {
     return day === today.getDate() && currentMonth === today.getMonth() && currentYear === today.getFullYear();
   };
 
-  // Group events by date
+  // Kelompokkan agenda per tanggal pada bulan yang sedang ditampilkan.
   const eventsByDate = useMemo(() => {
     const map = {};
     events.forEach(evt => {
       if (!evt.deadline) return;
-      const d = new Date(evt.deadline);
-      if (d.getMonth() === currentMonth && d.getFullYear() === currentYear) {
-        const dateKey = d.getDate();
+      const date = toEventDate(evt.deadline);
+      if (!date) return;
+      if (date.getMonth() === currentMonth && date.getFullYear() === currentYear) {
+        const dateKey = date.getDate();
         if (!map[dateKey]) map[dateKey] = [];
         map[dateKey].push(evt);
       }
@@ -44,92 +57,70 @@ export default function MonthlyCalendar({ events = [], onEventClick }) {
     return map;
   }, [events, currentMonth, currentYear]);
 
-  // Generate calendar grid
-  const renderGrid = () => {
-    const grid = [];
-    const weekDays = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
-    
-    // Header
-    grid.push(
-      <div key="header" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px', marginBottom: '8px' }}>
-        {weekDays.map(day => (
-          <div key={day} style={{ textAlign: 'center', fontWeight: 'bold', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            {day}
-          </div>
-        ))}
-      </div>
-    );
-
-    // Days
-    const days = [];
-    for (let i = 0; i < firstDayOfMonth; i++) {
-      days.push(<div key={`empty-${i}`} style={{ padding: '0.5rem', backgroundColor: 'transparent' }} />);
-    }
-
-    for (let day = 1; day <= daysInMonth; day++) {
-      const dayEvents = eventsByDate[day] || [];
-      const todayStyle = isToday(day) ? {
-        backgroundColor: 'var(--primary-color)',
-        color: 'white',
-        borderRadius: '50%',
-        width: '28px', height: '28px',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        margin: '0 auto'
-      } : { textAlign: 'center', padding: '4px' };
-
-      days.push(
-        <div key={day} style={{ 
-          minHeight: '80px', border: '1px solid var(--border-color)', borderRadius: '8px', 
-          padding: '4px', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-color)'
-        }}>
-          <div style={{ marginBottom: '4px' }}>
-            <div style={todayStyle}>{day}</div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', overflow: 'hidden' }}>
-            {dayEvents.map(evt => (
-              <div key={evt.id} 
-                onClick={() => onEventClick && onEventClick(evt)}
-                style={{ 
-                  fontSize: '0.65rem', backgroundColor: '#fef3c7', color: '#d97706', 
-                  padding: '2px 4px', borderRadius: '4px', whiteSpace: 'nowrap', 
-                  overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer',
-                  border: '1px solid #fde68a'
-                }}
-                title={evt.title}
-              >
-                {evt.title}
-              </div>
-            ))}
-          </div>
-        </div>
-      );
-    }
-
-    grid.push(
-      <div key="days" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px' }}>
-        {days}
-      </div>
-    );
-
-    return grid;
-  };
+  const leadingBlanks = Array.from({ length: firstDayOfMonth }, (_, index) => index);
+  const days = Array.from({ length: daysInMonth }, (_, index) => index + 1);
+  const monthLabel = `${MONTH_NAMES[currentMonth]} ${currentYear}`;
 
   return (
-    <div style={{ backgroundColor: 'var(--bg-color)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)', padding: '1rem', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <h3 style={{ margin: 0, color: 'var(--text-main)', fontSize: '1.2rem' }}>
-          {monthNames[currentMonth]} {currentYear}
-        </h3>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button className="btn-icon" onClick={handlePrevMonth} style={{ border: '1px solid var(--border-color)' }}>
-            <ChevronLeft size={18} />
+    <div className="tasks-cal">
+      <div className="tasks-cal-head">
+        <h3 className="tasks-cal-title" aria-live="polite">{monthLabel}</h3>
+        <div className="tasks-cal-nav">
+          <button type="button" className="tasks-icon-btn" onClick={handlePrevMonth} aria-label="Bulan sebelumnya">
+            <ChevronLeft size={18} aria-hidden="true" />
           </button>
-          <button className="btn-icon" onClick={handleNextMonth} style={{ border: '1px solid var(--border-color)' }}>
-            <ChevronRight size={18} />
+          <button type="button" className="tasks-icon-btn" onClick={handleNextMonth} aria-label="Bulan berikutnya">
+            <ChevronRight size={18} aria-hidden="true" />
           </button>
         </div>
       </div>
-      {renderGrid()}
+
+      <div className="tasks-cal-grid" aria-hidden="true">
+        {WEEK_DAYS.map(day => (
+          <div key={day} className="tasks-cal-weekday">{day}</div>
+        ))}
+      </div>
+
+      <ul className="tasks-cal-grid tasks-cal-days" aria-label={`Kalender ${monthLabel}`}>
+        {leadingBlanks.map(blank => (
+          <li key={`empty-${blank}`} className="tasks-cal-blank" aria-hidden="true" />
+        ))}
+        {days.map(day => {
+          const dayEvents = eventsByDate[day] || [];
+          const classes = ['tasks-cal-day'];
+          if (isToday(day)) classes.push('is-today');
+          if (dayEvents.length > 0) classes.push('has-events');
+          return (
+            <li key={day} className={classes.join(' ')}>
+              <span className="tasks-cal-num">
+                {day}
+                {isToday(day) && <span className="tasks-sr-only"> (hari ini)</span>}
+                {dayEvents.length > 0 && <span className="tasks-sr-only">, {dayEvents.length} agenda</span>}
+              </span>
+              {dayEvents.length > 0 && (
+                <span className="tasks-cal-dots" aria-hidden="true">
+                  {dayEvents.slice(0, MAX_DOTS).map(evt => <span key={evt.id} className="tasks-cal-dot" />)}
+                </span>
+              )}
+              {dayEvents.length > 0 && (
+                <ul className="tasks-cal-events">
+                  {dayEvents.map(evt => (
+                    <li key={evt.id}>
+                      {onEventClick ? (
+                        <button type="button" className="tasks-cal-event" onClick={() => onEventClick(evt)} title={evt.title}>
+                          {evt.title}
+                        </button>
+                      ) : (
+                        <span className="tasks-cal-event" title={evt.title}>{evt.title}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

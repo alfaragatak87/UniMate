@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { registerElectronTestLock } from './helpers/electronLock.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -111,23 +112,10 @@ async function createBackupFixture() {
   return { store, storage, backup, binaryRefA, textRefA };
 }
 
+const electronTestLock = registerElectronTestLock({ lockPath: electronTestLockPath });
+
 async function acquireElectronTestLock() {
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    try {
-      await fs.mkdir(electronTestLockPath);
-      let released = false;
-      return async () => {
-        if (released) return;
-        released = true;
-        await fs.rm(electronTestLockPath, { recursive: true, force: true });
-      };
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  }
-  throw new Error('electron_test_lock_timeout');
+  return electronTestLock.acquire();
 }
 
 // ============================================================================
