@@ -59,7 +59,7 @@
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/ind": "1.0.0",
     "docx-preview": "^0.4.1",
-    "firebase": "^12.15.0",
+    "firebase": "^13.5.0",
     "html2pdf.js": "^0.14.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.23.0",
