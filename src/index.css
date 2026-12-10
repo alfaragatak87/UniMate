@@ -2788,4 +2788,8 @@ body.dark select.form-input option {
     min-width: 40px;
     min-height: 40px;
   }
+
+  .project-action {
+    min-height: 44px;
+  }
 }

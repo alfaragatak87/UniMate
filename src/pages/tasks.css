@@ -179,7 +179,7 @@
 /* Label ringkasan: spasi huruf dirapatkan di HP supaya "TERLAMBAT" muat di kolom sempit. */
 .tasks-stat .tasks-eyebrow {
   min-width: 0;
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -1091,5 +1091,16 @@ button.tasks-cal-event:hover {
 
   .tasks-agenda {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}
+
+/* HP (<=460px): empat kolom ringkasan terlalu rapat untuk label 11px, jadi padding dan label dikecilkan. */
+@media (max-width: 460px) {
+  .tasks-stat {
+    padding: 0.75rem 0.3rem 0.75rem 0.45rem;
+  }
+
+  .tasks-stat .tasks-eyebrow {
+    font-size: 0.625rem;
   }
 }

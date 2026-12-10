@@ -213,10 +213,10 @@ export default function Projects() {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
-                <button className="btn-outline" onClick={() => handleOpenModal(project)} style={{ color: 'var(--text-main)', padding: '0.4rem 0.75rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem', border: '1px solid var(--border-color)', borderRadius: '6px', background: 'transparent', cursor: 'pointer' }} title="Edit Proyek">
+                <button className="btn-outline project-action" onClick={() => handleOpenModal(project)} style={{ color: 'var(--text-main)', padding: '0.4rem 0.75rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem', border: '1px solid var(--border-color)', borderRadius: '6px', background: 'transparent', cursor: 'pointer' }} title="Edit Proyek">
                   <Edit3 size={14} /> Edit
                 </button>
-                <button className="btn-outline" onClick={() => handleDelete(project.id)} style={{ color: '#ef4444', padding: '0.4rem 0.75rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.05)', cursor: 'pointer' }} title="Hapus">
+                <button className="btn-outline project-action" onClick={() => handleDelete(project.id)} style={{ color: '#ef4444', padding: '0.4rem 0.75rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.05)', cursor: 'pointer' }} title="Hapus">
                   <Trash2 size={14} /> Hapus
                 </button>
               </div>

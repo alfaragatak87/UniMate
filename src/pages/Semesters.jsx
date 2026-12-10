@@ -555,13 +555,13 @@ export default function Semesters() {
                     
                     {/* Badges */}
                     <div style={{ display: 'flex', gap: '0.4rem' }}>
-                      {sem.status === 'current' && <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '2px 8px', borderRadius: '12px', fontSize: '0.65rem', fontWeight: 700 }}>AKTIF SAAT INI</span>}
-                      {sem.status === 'future' && <span style={{ background: 'var(--bg-color)', color: 'var(--text-muted)', padding: '2px 8px', borderRadius: '12px', fontSize: '0.65rem', fontWeight: 700 }}>RENCANA</span>}
-                      {sem.status === 'past' && <span style={{ background: 'var(--bg-color)', color: 'var(--text-muted)', padding: '2px 8px', borderRadius: '12px', fontSize: '0.65rem', fontWeight: 700 }}>SELESAI</span>}
+                      {sem.status === 'current' && <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '2px 8px', borderRadius: '12px', fontSize: '0.72rem', fontWeight: 700 }}>AKTIF SAAT INI</span>}
+                      {sem.status === 'future' && <span style={{ background: 'var(--bg-color)', color: 'var(--text-muted)', padding: '2px 8px', borderRadius: '12px', fontSize: '0.72rem', fontWeight: 700 }}>RENCANA</span>}
+                      {sem.status === 'past' && <span style={{ background: 'var(--bg-color)', color: 'var(--text-muted)', padding: '2px 8px', borderRadius: '12px', fontSize: '0.72rem', fontWeight: 700 }}>SELESAI</span>}
                       
-                      {compData.status === 'green' && <span style={{ background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: '12px', fontSize: '0.65rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}><Sparkles size={10} /> LENGKAP</span>}
-                      {compData.status === 'yellow' && <span style={{ background: '#fef9c3', color: '#854d0e', padding: '2px 8px', borderRadius: '12px', fontSize: '0.65rem', fontWeight: 700 }}>BELUM LENGKAP</span>}
-                      {compData.status === 'red' && <span style={{ background: '#fee2e2', color: '#991b1b', padding: '2px 8px', borderRadius: '12px', fontSize: '0.65rem', fontWeight: 700 }}>KOSONG</span>}
+                      {compData.status === 'green' && <span style={{ background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: '12px', fontSize: '0.72rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}><Sparkles size={10} /> LENGKAP</span>}
+                      {compData.status === 'yellow' && <span style={{ background: '#fef9c3', color: '#854d0e', padding: '2px 8px', borderRadius: '12px', fontSize: '0.72rem', fontWeight: 700 }}>BELUM LENGKAP</span>}
+                      {compData.status === 'red' && <span style={{ background: '#fee2e2', color: '#991b1b', padding: '2px 8px', borderRadius: '12px', fontSize: '0.72rem', fontWeight: 700 }}>KOSONG</span>}
                     </div>
                   </div>
                 </div>
@@ -580,7 +580,7 @@ export default function Semesters() {
                   
                   {/* IPS Box */}
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-color)', padding: '0.35rem 0.6rem', borderRadius: '8px', border: '1px solid var(--border-color)', minWidth: '64px' }}>
-                    <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.5px', marginBottom: '4px', whiteSpace: 'nowrap' }}>IPS / IPK</div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.5px', marginBottom: '4px', whiteSpace: 'nowrap' }}>IPS / IPK</div>
                     <div style={{ fontSize: '1.05rem', fontWeight: 900, color: sem.gpa >= 3.5 ? '#166534' : sem.gpa > 0 ? 'var(--text-main)' : 'var(--text-muted)', lineHeight: 1 }}>
                       {sem.gpa || '-'}
                     </div>
