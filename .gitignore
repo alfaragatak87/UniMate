@@ -26,6 +26,9 @@ release
 scratch/
 release-candidate*/
 credentials/
+# Kode sumber (bukan data kunci) di dua folder bernama credentials tetap ikut repo; tanpa ini build gagal di clone baru.
+!shared/credentials/
+!electron/credentials/
 
 # Kunci API lokal (development). Hanya contoh yang boleh di-commit.
 .env

@@ -4,6 +4,9 @@ import { Briefcase, FolderKanban, Plus, GitBranch, HardDrive, Terminal, X, Save,
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../components/ConfirmDialog';
 
+// Tautan proyek diisi pengguna: hanya http/https yang dijadikan link (javascript:, data:, dll. ditolak).
+const isWebUrl = value => typeof value === 'string' && /^https?:\/\/[^\s]+$/iu.test(value.trim());
+
 export default function Projects() {
   const { projects, setProjects, githubUser } = useAppContext();
 
@@ -194,8 +197,8 @@ export default function Projects() {
               <div style={{ flex: 1 }}></div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1.5rem' }}>
-                {project.githubLink && (
-                  <a href={project.githubLink} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-main)', textDecoration: 'none', fontSize: '0.9rem' }}>
+                {isWebUrl(project.githubLink) && (
+                  <a href={project.githubLink} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-main)', textDecoration: 'none', fontSize: '0.9rem' }}>
                     <GitBranch size={16} /> GitHub Repo <ExternalLink size={12} style={{ opacity: 0.5 }} />
                   </a>
                 )}
