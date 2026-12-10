@@ -452,8 +452,8 @@ export default function Semesters() {
   return (
     <div>
       <div className="page-header" style={{ 
-        display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem',
-        marginBottom: '2rem'
+        display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap',
+        marginBottom: '1.25rem'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '56px', height: '56px', borderRadius: '16px', background: 'linear-gradient(135deg, var(--primary-color) 0%, #a855f7 100%)', color: 'white', boxShadow: '0 8px 16px rgba(37, 99, 235, 0.25)' }}>
@@ -469,10 +469,10 @@ export default function Semesters() {
         </button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(400px, 1fr))', gap: '2rem', marginBottom: '2rem', alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))', gap: '1rem', marginBottom: '1.5rem', alignItems: 'start' }}>
         {isLoading ? (
           Array.from({ length: 8 }).map((_, i) => (
-             <div key={`skeleton-${i}`} className="pulse-anim" style={{ background: 'var(--card-bg)', borderRadius: '16px', border: '1px solid var(--border-color)', height: '140px', padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}>
+             <div key={`skeleton-${i}`} className="pulse-anim" style={{ background: 'var(--card-bg)', borderRadius: '16px', border: '1px solid var(--border-color)', height: '76px', padding: '0.9rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '1rem', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                     <div style={{ width: '150px', height: '22px', backgroundColor: 'var(--border-color)', borderRadius: '4px' }}></div>
@@ -527,7 +527,7 @@ export default function Semesters() {
             {/* Header Section */}
             <div 
               onClick={() => toggleSemester(sem.id)}
-              style={{ cursor: 'pointer', padding: '1.5rem 1.5rem 1rem 1.5rem', borderBottom: expandedSemesters[sem.id] ? '1px solid var(--border-color)' : 'none', backgroundColor: sem.status === 'future' ? 'var(--bg-color)' : 'var(--card-bg)' }}>
+              style={{ cursor: 'pointer', padding: '0.9rem 1.1rem', borderBottom: expandedSemesters[sem.id] ? '1px solid var(--border-color)' : 'none', backgroundColor: sem.status === 'future' ? 'var(--bg-color)' : 'var(--card-bg)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 {/* Left Side: Title & Badges */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -537,7 +537,7 @@ export default function Semesters() {
                       if (match) {
                         return (
                           <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', flexWrap: 'wrap' }}>
-                            <h3 style={{ color: 'var(--text-main)', fontSize: '1.25rem', fontWeight: 800, margin: '0', lineHeight: 1, whiteSpace: 'nowrap' }}>
+                            <h3 style={{ color: 'var(--text-main)', fontSize: '1.1rem', fontWeight: 800, margin: '0', lineHeight: 1, whiteSpace: 'nowrap' }}>
                               {match[1]}
                             </h3>
                             <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>
@@ -547,7 +547,7 @@ export default function Semesters() {
                         );
                       }
                       return (
-                        <h3 style={{ color: 'var(--text-main)', fontSize: '1.25rem', fontWeight: 800, margin: '0', lineHeight: 1, whiteSpace: 'nowrap' }}>
+                        <h3 style={{ color: 'var(--text-main)', fontSize: '1.1rem', fontWeight: 800, margin: '0', lineHeight: 1, whiteSpace: 'nowrap' }}>
                           {sem.name}
                         </h3>
                       );
@@ -567,7 +567,7 @@ export default function Semesters() {
                 </div>
 
                 {/* Right Side: Actions & IPS */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   {/* Actions */}
                   <div style={{ display: 'flex', gap: '0.25rem' }}>
                     <button className="btn-icon" onClick={(e) => { e.stopPropagation(); handleOpenModal(sem); }} title="Edit Semester" style={{ width: '32px', height: '32px', padding: '0', background: 'transparent', border: 'none', color: 'var(--text-muted)' }}>
@@ -579,9 +579,9 @@ export default function Semesters() {
                   </div>
                   
                   {/* IPS Box */}
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-color)', padding: '0.5rem 1rem', borderRadius: '8px', border: '1px solid var(--border-color)', minWidth: '80px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-color)', padding: '0.35rem 0.6rem', borderRadius: '8px', border: '1px solid var(--border-color)', minWidth: '64px' }}>
                     <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.5px', marginBottom: '4px', whiteSpace: 'nowrap' }}>IPS / IPK</div>
-                    <div style={{ fontSize: '1.2rem', fontWeight: 900, color: sem.gpa >= 3.5 ? '#166534' : sem.gpa > 0 ? 'var(--text-main)' : 'var(--text-muted)', lineHeight: 1 }}>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 900, color: sem.gpa >= 3.5 ? '#166534' : sem.gpa > 0 ? 'var(--text-main)' : 'var(--text-muted)', lineHeight: 1 }}>
                       {sem.gpa || '-'}
                     </div>
                   </div>

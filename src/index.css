@@ -2777,3 +2777,15 @@ body.dark select.form-input option {
   }
 }
 
+
+/* Layar sentuh: area ketuk minimal 44px agar tombol mudah ditekan jari (laptop dengan mouse tidak berubah). */
+@media (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+  }
+
+  .btn-icon {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
