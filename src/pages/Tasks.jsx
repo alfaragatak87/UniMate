@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { Plus, Check, FileText, Trash2, Calendar, Clock, Paperclip, Eye, Download, Edit3, List, CheckSquare, Copy, ExternalLink } from 'lucide-react';
+import { Plus, Check, FileText, Trash2, Calendar, Clock, Paperclip, Eye, Download, Edit3, List, CheckSquare, Copy, ExternalLink, CalendarPlus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../components/Modal';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -15,6 +15,8 @@ import { isOfficeBridgeAvailable } from '../services/officeClient';
 import { closeSessionsForItem } from '../services/officeSessions';
 import { describeOfficeError } from '../services/officeVersionActions';
 import { listActiveCourses } from '../utils/academicStats';
+import { buildCalendar } from '../utils/icsExport';
+import { readReminderSettings } from '../services/reminderNotifier';
 import {
   TASK_COLUMNS,
   normalizeItemType,
@@ -482,6 +484,27 @@ export default function Tasks() {
   const ocrRecord = viewFile?.ocrRecord ?? null;
   const ocrEdited = ocrRecord ? ocrRecord.editedText !== null : false;
 
+  // Ekspor tenggat aktif dan jadwal kuliah ke .ics, supaya pengingat datang dari kalender HP/Google meski UniMate tertutup.
+  const handleExportCalendar = () => {
+    try {
+      const courses = listActiveCourses(semesters).map(item => item.course).filter(course => course && typeof course === 'object');
+      const { text, taskCount, classCount } = buildCalendar({ tasks, courses, settings: readReminderSettings(), now: new Date() });
+      if (taskCount + classCount === 0) {
+        toast('Belum ada tenggat aktif atau jadwal kuliah untuk diekspor.');
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `unimate-kalender-${new Date().toISOString().slice(0, 10)}.ics`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`${taskCount} tenggat dan ${classCount} jadwal kuliah diekspor. Buka berkasnya di Google Calendar atau kalender HP.`);
+    } catch {
+      toast.error('Gagal membuat berkas kalender.');
+    }
+  };
+
   return (
     <div className="tasks">
       <header className="tasks-header">
@@ -489,9 +512,14 @@ export default function Tasks() {
           <h1 className="tasks-title">Tasks & Files</h1>
           <p className="tasks-meta">Tugas, agenda, dan arsip kuliah.</p>
         </div>
-        <button type="button" className="tasks-btn tasks-add--header" onClick={() => handleOpenModal()}>
-          <Plus size={18} aria-hidden="true" /> Tambah Item
-        </button>
+        <div className="tasks-header-actions">
+          <button type="button" className="tasks-btn tasks-btn--ghost" onClick={handleExportCalendar}>
+            <CalendarPlus size={18} aria-hidden="true" /> Ekspor ke kalender (.ics)
+          </button>
+          <button type="button" className="tasks-btn tasks-add--header" onClick={() => handleOpenModal()}>
+            <Plus size={18} aria-hidden="true" /> Tambah Item
+          </button>
+        </div>
       </header>
 
       <section className="tasks-summary" aria-label="Ringkasan tugas">

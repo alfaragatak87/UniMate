@@ -460,8 +460,8 @@ export default function Semesters() {
             <BookOpen size={28} strokeWidth={2.5} />
           </div>
           <div>
-            <h1 className="page-title" style={{ fontSize: '2.5rem', letterSpacing: '-0.5px' }}>Semesters</h1>
-            <p className="page-subtitle" style={{ fontSize: '1rem' }}>Atur status tiap semester (Aktif/Lalu/Rencana).</p>
+            <h1 className="page-title">Semesters</h1>
+            <p className="page-subtitle">Status tiap semester: aktif, lalu, atau rencana.</p>
           </div>
         </div>
         <button className="btn btn-primary" onClick={() => handleOpenModal()} style={{ whiteSpace: 'nowrap' }}>

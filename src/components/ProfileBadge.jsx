@@ -1,14 +1,16 @@
 import { useState, useRef, useEffect, useId } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { User, Settings as SettingsIcon, RefreshCw, Trophy } from 'lucide-react';
+import { User, Settings as SettingsIcon, RefreshCw, Trophy, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-
-const PROFILE_FIELD_COUNT = 8;
+import { getProfileCompletion, isDefaultProfile } from '../utils/profileCompletion';
+import { runInstall, useInstallState } from '../hooks/useInstallState';
 
 export default function ProfileBadge() {
   const { userName, instansiNickname, semesterProfile: semester, profilePicture, tasks, fullName, nim, instansi, jurusan, academicCalendar } = useAppContext();
 
   const navigate = useNavigate();
+  // Tombol pasang hanya muncul bila browser menawarkan pemasangan (Chrome/Edge di HP atau laptop).
+  const canInstall = useInstallState() === 'available';
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
@@ -44,20 +46,11 @@ export default function ProfileBadge() {
   const completedTasksCount = tasks.filter(t => t.done === true || t.status === 'done').length;
   const isGoldFrame = completedTasksCount >= 3;
 
-  const calendar = academicCalendar ?? {};
-  const filledFields = [
-    userName && userName !== 'Mahasiswa',
-    fullName && fullName.trim() !== '',
-    nim && nim.trim() !== '',
-    instansi && instansi.trim() !== '',
-    jurusan && jurusan.trim() !== '',
-    calendar.krs,
-    calendar.uts,
-    calendar.uas,
-  ].filter(Boolean).length;
+  const { filledFields, totalFields } = getProfileCompletion({ userName, fullName, nim, instansi, jurusan, academicCalendar });
   // Kelengkapan profil dinyatakan dengan teks (bukan hanya warna cincin avatar).
-  const completionText = filledFields === PROFILE_FIELD_COUNT ? 'Profil lengkap' : `Profil ${filledFields} dari ${PROFILE_FIELD_COUNT} terisi`;
-  const roleText = instansiNickname ? instansiNickname : `Semester ${semester}`;
+  const completionText = filledFields === totalFields ? 'Profil lengkap' : `Profil ${filledFields} dari ${totalFields} terisi`;
+  // Semester bawaan (5) belum tentu benar untuk pengguna baru, jadi lencana mengajak melengkapi profil dulu.
+  const roleText = instansiNickname || (isDefaultProfile(userName) ? 'Lengkapi profil' : `Semester ${semester}`);
 
   const handleNavigate = (path) => {
     navigate(path);
@@ -110,6 +103,12 @@ export default function ProfileBadge() {
             <SettingsIcon size={16} aria-hidden="true" />
             Settings
           </button>
+          {canInstall && (
+            <button type="button" className="dropdown-item profile-dropdown-item" onClick={() => { setIsOpen(false); runInstall(); }}>
+              <Download size={16} aria-hidden="true" />
+              Pasang aplikasi
+            </button>
+          )}
         </div>
       )}
     </div>

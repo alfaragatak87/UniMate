@@ -151,7 +151,7 @@ export default function ThesisKanban() {
           <div>
             <h1 className="page-title" style={{ marginBottom: '0.25rem', lineHeight: 1 }}>Thesis Tracker</h1>
             <p className="page-subtitle" style={{ margin: 0 }}>
-              {activeView === 'kanban' ? 'Tarik dan lepas kartu skripsi Anda.' : 'Baca draf skripsi, buat catatan bimbingan, dan lacak riwayat revisi.'}
+              {activeView === 'kanban' ? 'Tarik dan lepas kartu skripsi.' : 'Draf, catatan bimbingan, dan riwayat revisi.'}
             </p>
           </div>
         </div>

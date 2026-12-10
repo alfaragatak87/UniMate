@@ -42,6 +42,12 @@
   margin-bottom: 1rem;
 }
 
+.tasks-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .tasks-title {
   margin: 0;
   font-size: clamp(1.5rem, 1.3rem + 1vw, 1.75rem);

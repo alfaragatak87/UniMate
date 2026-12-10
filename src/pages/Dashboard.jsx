@@ -1,8 +1,9 @@
-import { Calendar, ChevronRight, ListChecks, Plus, ScanLine } from 'lucide-react';
+import { Calendar, ChevronRight, ListChecks, Plus, ScanLine, User } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StudyIllustration from '../components/StudyIllustration';
 import { useAppContext } from '../context/AppContext';
+import { useLocalStorage } from '../hooks/useLocalStorage';
 import { useMinuteClock } from '../hooks/useMinuteClock';
 import { Link, useNavigate } from 'react-router-dom';
 import { CartesianGrid, Line, LineChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -16,6 +17,7 @@ import {
   summarizeTasks,
 } from '../utils/academicStats';
 import { formatClock, getFocusState, pickNearestDeadline } from '../utils/dashboardFocus';
+import { getProfileCompletion, isDefaultProfile } from '../utils/profileCompletion';
 import './dashboard.css';
 
 const STATUS_LABELS = {
@@ -85,6 +87,31 @@ function EmptyState({ text, action, Icon }) {
 }
 
 // Kartu fokus: satu jawaban untuk "sekarang aku harus ke mana?" (lihat utils/dashboardFocus.js untuk semua keadaan).
+/*
+ * Kartu sambutan untuk pengguna baru (nama panggilan masih bawaan). Mengajak melengkapi profil supaya sapaan,
+ * fase semester, dan kalender akademik sesuai. Input: completion dari getProfileCompletion, onDismiss untuk "Nanti saja".
+ */
+function WelcomeCard({ completion, onDismiss }) {
+  const percent = Math.round((completion.filledFields / completion.totalFields) * 100);
+  return (
+    <section className="dash-welcome" aria-labelledby="dash-welcome-title">
+      <span className="dash-welcome-icon" aria-hidden="true"><User size={20} /></span>
+      <div className="dash-welcome-body">
+        <h2 id="dash-welcome-title" className="dash-welcome-title">Selamat datang di UniMate!</h2>
+        <p className="dash-meta">Lengkapi profilmu supaya sapaan, fase semester, dan kalender akademik sesuai denganmu.</p>
+        <div className="dash-welcome-progress" role="progressbar" aria-label="Kelengkapan profil" aria-valuemin={0} aria-valuemax={completion.totalFields} aria-valuenow={completion.filledFields} aria-valuetext={`${completion.filledFields} dari ${completion.totalFields} terisi`}>
+          <i style={{ width: `${percent}%` }} />
+        </div>
+        <p className="dash-meta dash-welcome-count">{completion.filledFields} dari {completion.totalFields} isian profil terisi</p>
+      </div>
+      <div className="dash-welcome-actions">
+        <Link to="/profile" className="dash-action dash-action--primary">Lengkapi profil</Link>
+        <button type="button" className="dash-action" onClick={onDismiss}>Nanti saja</button>
+      </div>
+    </section>
+  );
+}
+
 function FocusCard({ focus }) {
   // Hitung mundur kelas berlangsung/berikutnya tampil sebagai label kecil di samping keterangan, bukan kolom terpisah.
   const countdown = focus.tone === 'primary' ? focus.hint : null;
@@ -322,7 +349,8 @@ function ActiveCourses({ courses, hasCurrentSemester }) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { semesters, tasks, academicPhase, hasPromptedDocs, setHasPromptedDocs, nextSemesterDate, semesterProfile, userName } = useAppContext();
+  const { semesters, tasks, academicPhase, hasPromptedDocs, setHasPromptedDocs, nextSemesterDate, semesterProfile, userName, fullName, nim, instansi, jurusan, academicCalendar } = useAppContext();
+  const [isWelcomeDismissed, setIsWelcomeDismissed] = useLocalStorage('profile_prompt_dismissed', false);
   const [showDocPopup, setShowDocPopup] = useState(false);
   const [missingPhaseDocs, setMissingPhaseDocs] = useState([]);
   const now = useMinuteClock();
@@ -378,6 +406,9 @@ export default function Dashboard() {
     holidayAction: phaseView.action ?? null,
   });
 
+  const profileCompletion = getProfileCompletion({ userName, fullName, nim, instansi, jurusan, academicCalendar });
+  const showWelcome = isDefaultProfile(userName) && !isWelcomeDismissed;
+
   const taskCountText = `${taskSummary.activeCount} aktif${taskSummary.overdueCount > 0 ? `, ${taskSummary.overdueCount} terlambat` : ''}.`;
 
   return (
@@ -401,6 +432,8 @@ export default function Dashboard() {
           <Link to="/tasks" className="dash-action"><Plus size={18} className="dash-plus-icon" aria-hidden="true" /> Tambah tugas</Link>
         </div>
       </header>
+
+      {showWelcome && <WelcomeCard completion={profileCompletion} onDismiss={() => setIsWelcomeDismissed(true)} />}
 
       <div className="dash-grid">
         <FocusCard focus={focus} />

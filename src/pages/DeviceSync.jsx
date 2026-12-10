@@ -106,7 +106,7 @@ export default function DeviceSync() {
       <div className="page-header" style={{ marginBottom: '2rem' }}>
         <div>
           <h1 className="page-title">Device Sync <RefreshCw size={28} style={{ color: 'var(--primary-color)' }} /></h1>
-          <p className="page-subtitle">Koneksi peer-to-peer eksperimental. Proses signaling dapat memakai layanan jaringan dan transfer data aman belum diaktifkan.</p>
+          <p className="page-subtitle">Eksperimen: sambungkan dua perangkat. Transfer data belum aktif.</p>
         </div>
       </div>
 

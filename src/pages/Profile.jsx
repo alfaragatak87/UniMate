@@ -4,8 +4,8 @@ import { User, Calendar, Save, Camera, Eye, Trash2, Upload, Download, ZoomIn, Zo
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../components/ConfirmDialog';
 import './profile.css';
+import { getProfileCompletion } from '../utils/profileCompletion';
 
-const PROFILE_TOTAL_FIELDS = 8;
 const FLASH_MS = 1500;
 
 // Saran program studi untuk <datalist>; isian tetap bebas diketik.
@@ -87,29 +87,8 @@ export default function Profile() {
     semesters, setSemesters
   } = useAppContext();
 
-  // Calculate Profile Completion
-  const getProfileCompletionData = () => {
-    let filledFields = 0;
-    const totalFields = PROFILE_TOTAL_FIELDS;
-    const missing = [];
-
-    if (userName && userName !== 'Mahasiswa') filledFields++; else missing.push('Nama Singkat');
-    if (fullName && fullName.trim() !== '') filledFields++; else missing.push('Nama Lengkap');
-    if (nim && nim.trim() !== '') filledFields++; else missing.push('NIM');
-    if (instansi && instansi.trim() !== '') filledFields++; else missing.push('Asal Kampus');
-    if (jurusan && jurusan.trim() !== '') filledFields++; else missing.push('Program Studi');
-    if (academicCalendar.krs && academicCalendar.krs !== '') filledFields++; else missing.push('Kalender Awal Kuliah');
-    if (academicCalendar.uts && academicCalendar.uts !== '') filledFields++; else missing.push('Kalender UTS');
-    if (academicCalendar.uas && academicCalendar.uas !== '') filledFields++; else missing.push('Kalender UAS');
-
-    let status = 'yellow';
-    if (filledFields === 0) status = 'red';
-    if (filledFields === totalFields) status = 'green';
-
-    return { status, missing, filledFields, totalFields };
-  };
-
-  const profileData = getProfileCompletionData();
+  // Kelengkapan profil dihitung di satu tempat (utils/profileCompletion.js), sama dengan lencana dan Dashboard.
+  const profileData = getProfileCompletion({ userName, fullName, nim, instansi, jurusan, academicCalendar });
 
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
   const [isViewingPhoto, setIsViewingPhoto] = useState(false);
@@ -425,7 +404,7 @@ export default function Profile() {
     <div className="page-container profile-page">
       <div className="page-header" style={{ marginBottom: '1.5rem' }}>
         <h1 className="page-title">Profil Pengguna</h1>
-        <p className="page-subtitle">Atur identitas dan status akademikmu. Data ini hanya tersimpan di perangkat ini.</p>
+        <p className="page-subtitle">Identitas dan status akademik, tersimpan di perangkat ini.</p>
       </div>
 
       <div className="profile-grid">

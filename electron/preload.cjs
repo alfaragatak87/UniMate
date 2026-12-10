@@ -27,6 +27,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('window-maximized-change', listener);
   },
   setWidgetMode: (isWidget) => ipcRenderer.send('set-widget-mode', isWidget),
+  showWindow: () => ipcRenderer.send('window-show'),
+  // Mode latar belakang (tray) dan jalankan saat Windows menyala; null bila ditolak.
+  getBackgroundSettings: () => ipcRenderer.invoke('unimate:app:background-settings', { operation: 'get' }),
+  setBackgroundSettings: ({ runInBackground, openAtLogin }) => ipcRenderer.invoke('unimate:app:background-settings', {
+    operation: 'set',
+    runInBackground: runInBackground === true,
+    openAtLogin: openAtLogin === true,
+  }),
   ...credentialBridge,
   ...budgetBridge,
   ...preferenceBridge,

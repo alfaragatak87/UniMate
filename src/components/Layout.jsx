@@ -7,6 +7,7 @@ import DesktopWidget from './DesktopWidget';
 import ProfileBadge from './ProfileBadge';
 import AIChatWidget from './AIChatWidget';
 import Modal from './Modal';
+import { useDeadlineReminders } from '../hooks/useDeadlineReminders';
 import './layout.css';
 import '../brand-scope.css';
 
@@ -36,6 +37,8 @@ function NavFlag({ flag }) {
 
 export default function Layout() {
   const { semesterProfile: semester, semesters, academicPhase, isSidebarCollapsed, setIsSidebarCollapsed, isDarkMode, setIsDarkMode } = useAppContext();
+  // Pengingat tenggat untuk seluruh aplikasi (sekali di sini, bukan per halaman).
+  useDeadlineReminders();
   const [isWidget, setIsWidget] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);

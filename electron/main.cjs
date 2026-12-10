@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, safeStorage, screen, shell } = require('electron');
 const path = require('path');
 const { createCredentialStartup } = require('./credentials/credentialStartup.cjs');
 const { createCredentialController } = require('./credentials/credentialController.cjs');
@@ -17,6 +17,13 @@ const { OFFICE_IPC_CHANNELS, registerOfficeHandlers } = require('./ipc/officeHan
 const { WORKSPACE_DIRECTORY_NAME, createOfficeWorkspace } = require('./office/officeWorkspace.cjs');
 const { createIpcSenderPolicy } = require('./security/ipcSenderPolicy.cjs');
 const { installWindowSecurityPolicy } = require('./security/windowSecurityPolicy.cjs');
+const {
+  HIDDEN_LAUNCH_ARG,
+  applyLoginItem,
+  createAppTray,
+  createBackgroundSettingsStore,
+  registerBackgroundHandlers,
+} = require('./background/backgroundMode.cjs');
 
 let mainWindow;
 let windowSecurityRegistration = null;
@@ -33,6 +40,10 @@ const aiPreferenceStartup = createAIPreferenceStartup({
 let aiProviderSettingsStore = null;
 // Folder kerja sementara untuk membuka berkas Office di aplikasi bawaan; null bila gagal disiapkan.
 let officeWorkspace = null;
+// Mode latar belakang (tray): pengaturan dimuat setelah app siap; null bila gagal (perilaku lama: tutup = keluar).
+let backgroundStore = null;
+let appTray = null;
+let isQuitting = false;
 const aiGatewayStartup = createAIGatewayStartup({
   enabled: true,
   enabledCapabilities: ['chat', 'document_scan'],
@@ -85,8 +96,28 @@ async function confirmAIBudgetMutation({ action, dailyLimitMicrousd, monthlyLimi
   return result.response === 1;
 }
 
+// Tampilkan jendela utama dari tray, notifikasi, atau saat UniMate dibuka lagi padahal sudah berjalan.
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function quitCompletely() {
+  isQuitting = true;
+  app.quit();
+}
+
 function registerWindowHandlers(senderPolicy) {
   const handlers = [
+    ['window-show', (event) => {
+      senderPolicy.assertTrusted(event);
+      showMainWindow();
+    }],
     ['window-minimize', (event) => {
       senderPolicy.assertTrusted(event);
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
@@ -156,6 +187,9 @@ function initializeSecureIpc() {
     packagedEntryPath: path.join(__dirname, '../dist/index.html'),
   });
   registerWindowHandlers(senderPolicy);
+  if (backgroundStore !== null) {
+    secureIpcRegistrations.push(registerBackgroundHandlers({ ipcMain, senderPolicy, store: backgroundStore, app }));
+  }
 
   const credentialRuntime = credentialStartup.getRuntimeForMainProcess();
   if (credentialRuntime?.service) {
@@ -227,17 +261,21 @@ function disposeSecureIpc() {
   secureIpcInitialized = false;
 }
 
-function createWindow() {
+function appIconPath() {
   const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
-  const iconPath = isDev 
-    ? path.join(__dirname, '../public/icon.ico') 
-    : path.join(__dirname, '../dist/icon.ico');
+  return isDev ? path.join(__dirname, '../public/icon.ico') : path.join(__dirname, '../dist/icon.ico');
+}
+
+function createWindow({ hidden = false } = {}) {
+  const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
+  const iconPath = appIconPath();
 
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 350,
     minHeight: 400,
+    show: !hidden,
     frame: false, // Frameless window
     transparent: true, // Transparent background
     webPreferences: {
@@ -256,6 +294,13 @@ function createWindow() {
     isPackaged: app.isPackaged,
     developmentOrigin: 'http://localhost:3000',
     packagedEntryPath: path.join(__dirname, '../dist/index.html'),
+  });
+
+  // Mode latar belakang: menutup jendela hanya menyembunyikannya ke tray, supaya pengingat tenggat tetap berjalan.
+  mainWindow.on('close', (event) => {
+    if (isQuitting || appTray === null || backgroundStore?.get().runInBackground !== true) return;
+    event.preventDefault();
+    mainWindow.hide();
   });
 
   mainWindow.on('closed', () => {
@@ -285,7 +330,26 @@ function createWindow() {
   }
 }
 
+// Satu UniMate saja: membuka lagi saat sudah berjalan (mis. tersembunyi di tray) cukup menampilkan jendelanya.
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => showMainWindow());
+}
+
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return;
+  // Nama aplikasi pada notifikasi Windows (sama dengan appId electron-builder).
+  if (process.platform === 'win32') app.setAppUserModelId('com.unimate.app');
+  try {
+    const store = createBackgroundSettingsStore({ directoryPath: app.getPath('userData') });
+    await store.load();
+    applyLoginItem(app, store.get().openAtLogin);
+    backgroundStore = store;
+  } catch {
+    backgroundStore = null;
+  }
   await credentialStartup.initialize();
   await aiBudgetStartup.initialize();
   await aiQuotaStartup.initialize();
@@ -309,7 +373,13 @@ app.whenReady().then(async () => {
     officeWorkspace = null;
   }
   await aiGatewayStartup.initialize();
-  createWindow();
+  const launchedHidden = process.argv.includes(HIDDEN_LAUNCH_ARG) && backgroundStore?.get().openAtLogin === true;
+  try {
+    appTray = createAppTray({ Tray, Menu, iconPath: appIconPath(), onShow: showMainWindow, onQuit: quitCompletely });
+  } catch {
+    appTray = null;
+  }
+  createWindow({ hidden: launchedHidden && appTray !== null });
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -318,6 +388,10 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', function () {
   if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
 });
 
 app.once('before-quit', () => {

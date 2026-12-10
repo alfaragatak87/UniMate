@@ -484,6 +484,72 @@ body.dark .dash-focus {
 }
 
 /* ------------------------------------------------------------ grid panel */
+/* Kartu sambutan pengguna baru (nama panggilan masih bawaan); hilang setelah profil diisi atau "Nanti saja". */
+.dash-welcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: var(--dash-gap);
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background: var(--primary-bg);
+}
+
+.dash-welcome-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 12px;
+  background: var(--primary-solid);
+  color: #ffffff;
+}
+
+.dash-welcome-body {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.dash-welcome-title {
+  margin: 0 0 0.125rem;
+  font-size: var(--dash-fs-body);
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.dash-welcome-progress {
+  height: 0.375rem;
+  margin-top: 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  overflow: hidden;
+}
+
+.dash-welcome-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary-solid);
+}
+
+.dash-welcome-count {
+  margin-top: 0.25rem;
+}
+
+.dash-welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.dash-welcome-actions .dash-action {
+  font-family: inherit;
+  cursor: pointer;
+}
+
 .dash-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

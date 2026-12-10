@@ -77,13 +77,18 @@ export default defineConfig({
         name: 'UniMate',
         short_name: 'UniMate',
         description: 'Pusat Komando Mahasiswa',
+        lang: 'id',
         theme_color: '#6236de',
+        background_color: '#ffffff',
+        display: 'standalone',
+        // Dibuka dari ikon langsung ke Dashboard (HashRouter).
+        start_url: './#/dashboard',
+        categories: ['education', 'productivity'],
+        // 192 dan 512 diperlukan Chrome untuk menawarkan "Instal aplikasi"; maskable untuk ikon bulat Android.
         icons: [
-          {
-            src: 'icon.png',
-            sizes: '512x512',
-            type: 'image/png'
-          }
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       }
     })

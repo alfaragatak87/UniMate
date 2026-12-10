@@ -446,3 +446,58 @@
     margin-bottom: 0.5rem;
   }
 }
+
+/* Pengingat tenggat (components/ReminderSettings.jsx). */
+.settings-fieldset {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.settings-fieldset:disabled {
+  opacity: 0.55;
+}
+
+.settings-fieldset legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.settings-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.settings-reminder-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.settings-reminder-check input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--primary-solid);
+}
+
+.settings-time {
+  max-width: 10rem;
+}
+
+/* Judul kartu + tanda tanya penjelasan (components/InfoTip.jsx). */
+.settings-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.settings-title-row .settings-card-title {
+  margin-bottom: 0;
+}

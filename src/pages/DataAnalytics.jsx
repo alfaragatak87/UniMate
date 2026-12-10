@@ -209,7 +209,7 @@ export default function DataAnalytics() {
           </div>
           <div>
             <h1 className="page-title" style={{ marginBottom: '0.25rem', lineHeight: 1 }}>Data Analytics</h1>
-            <p className="page-subtitle" style={{ margin: 0 }}>Unggah file .csv untuk memvisualisasikan data penelitian atau tugas Anda.</p>
+            <p className="page-subtitle" style={{ margin: 0 }}>Visualisasikan data dari berkas .csv.</p>
           </div>
         </div>
       </div>

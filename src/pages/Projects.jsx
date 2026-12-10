@@ -137,7 +137,7 @@ export default function Projects() {
           </div>
           <div>
             <h1 className="page-title" style={{ marginBottom: '0.25rem', lineHeight: 1 }}>Projects Workspace</h1>
-            <p className="page-subtitle" style={{ margin: 0 }}>Pusat komando untuk melacak semua proyek coding, freelance, hingga tugas akhir Anda.</p>
+            <p className="page-subtitle" style={{ margin: 0 }}>Proyek coding, freelance, dan tugas akhir.</p>
           </div>
         </div>
         <div className="mobile-wrap" style={{ display: 'flex', gap: '1rem' }}>

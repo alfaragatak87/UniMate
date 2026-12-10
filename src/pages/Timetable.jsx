@@ -1,6 +1,6 @@
 import { useAppContext } from '../context/AppContext';
 import { useState } from 'react';
-import { Clock, MapPin, User, Sparkles, Globe, Download, Settings, X, Edit3, Calendar } from 'lucide-react';
+import { Clock, MapPin, User, Sparkles, Globe, Download, Settings, X, Edit3, Calendar, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import html2pdf from 'html2pdf.js';
 import Modal from '../components/Modal';
@@ -142,13 +142,13 @@ export default function Timetable() {
               <Calendar size={24} />
             </div>
             <div>
-              <h1 style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--text-color)', marginBottom: '0.25rem', lineHeight: 1 }}>Jadwal Mingguan</h1>
-              <p style={{ color: 'var(--text-secondary)' }}>
+              <h1 className="page-title" style={{ marginBottom: '0.25rem', lineHeight: 1.15 }}>Jadwal Mingguan</h1>
+              <p className="page-subtitle" style={{ margin: 0 }}>
                 {isHoliday 
                   ? 'Nikmati waktu libur Anda! Tidak ada kelas saat ini.' 
                   : timetableSessions.length > 0
-                    ? `Jadwal kelas aktif untuk ${currentSemester ? currentSemester.name : 'Semester Saat Ini'}. (Total: ${allCourses.length} mata kuliah • ${timetableSessions.length} sesi pertemuan terjadwal)`
-                    : `Jadwal kelas aktif untuk ${currentSemester ? currentSemester.name : 'Semester Saat Ini'}. (Total: ${allCourses.length} mata kuliah • Belum ada jadwal kelas yang diatur)`
+                    ? `${currentSemester ? currentSemester.name : 'Semester saat ini'} · ${allCourses.length} mata kuliah · ${timetableSessions.length} sesi`
+                    : `${currentSemester ? currentSemester.name : 'Semester saat ini'} · ${allCourses.length} mata kuliah · jadwal belum diatur`
                 }
               </p>
             </div>
@@ -217,7 +217,7 @@ export default function Timetable() {
         
       {isHoliday ? (
         <div style={{ textAlign: 'center', padding: '4rem 2rem', background: 'var(--bg-color)', borderRadius: '16px', border: '2px dashed #cbd5e1' }}>
-          <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>🏖️</div>
+          <Sun size={48} aria-hidden="true" style={{ color: 'var(--primary-color)', marginBottom: '1rem' }} />
           <h2 style={{ color: 'var(--text-main)', marginBottom: '0.5rem' }}>Anda Sedang Libur Sekarang</h2>
           <p style={{ color: 'var(--text-muted)', maxWidth: '400px', margin: '0 auto' }}>
             Santai sejenak! Fitur jadwal akan aktif kembali ketika Anda mematikan mode libur semester di halaman Pengaturan.

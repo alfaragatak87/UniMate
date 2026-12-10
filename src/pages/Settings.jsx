@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { Sparkles, SlidersHorizontal, Save, Database, GitBranch, Sun, ShieldCheck } from 'lucide-react';
+import { Sparkles, SlidersHorizontal, Save, Database, GitBranch, Sun, ShieldCheck, Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
 import DataBackup from '../components/DataBackup';
+import ReminderSettings from '../components/ReminderSettings';
+import InfoTip from '../components/InfoTip';
+import InstallAppCard from '../components/InstallAppCard';
 import AIUsagePanel from '../components/AIUsagePanel';
 import ConfirmDialog from '../components/ConfirmDialog';
 import PrivacyPolicyBody from '../components/PrivacyPolicyBody';
@@ -111,11 +114,13 @@ function NvidiaModelSettings({ service, credentialConfigured }) {
 
   return (
     <div className="settings-subsection">
-      <h4 className="settings-card-title">Model NVIDIA</h4>
-      <p className="settings-card-desc">
-        Ganti hanya bila kamu tahu ID model yang ingin dipakai. Bawaan: {status?.defaultNvidiaModel ?? '-'}
-        {status?.storage === 'corrupt' ? ' · File pengaturan rusak, memakai bawaan.' : ''}
-      </p>
+      <div className="settings-title-row">
+        <h4 className="settings-card-title">Model NVIDIA</h4>
+        <InfoTip label="Model NVIDIA">
+          Ganti hanya bila kamu tahu ID model yang ingin dipakai. Bawaan: {status?.defaultNvidiaModel ?? '-'}
+        </InfoTip>
+      </div>
+      {status?.storage === 'corrupt' && <p className="settings-hint settings-hint--danger">File pengaturan rusak, memakai bawaan.</p>}
       <label className="form-group" style={{ margin: '0.75rem 0 0' }}>
         <span className="settings-field-label">ID model NVIDIA yang dipakai</span>
         <input
@@ -363,25 +368,26 @@ export function CredentialSettingsSection({
     <>
       {!desktopAIAvailable && (
         <p role="note" className="settings-notice">
-          Kamu membuka versi Web/PWA. AI Chat, AI Scanner online, dan pengaturan kunci hanya tersedia di aplikasi desktop UniMate, karena kunci disimpan dan dipakai oleh backend Electron. Fitur lain tetap berjalan normal.
+          Fitur AI hanya ada di aplikasi desktop.{' '}
+          <InfoTip label="AI di versi web">
+            AI Chat, AI Scanner online, dan pengaturan kunci butuh aplikasi desktop UniMate, karena kunci disimpan dan dipakai oleh backend Electron. Fitur lain tetap berjalan normal.
+          </InfoTip>
         </p>
       )}
 
       <section className="settings-card" aria-labelledby="settings-key-title">
         <div className="settings-card-head">
           <div>
-            <h3 className="settings-card-title" id="settings-key-title">API key</h3>
-            <p className="settings-card-desc">
-              Tempel satu kunci saja. UniMate mengenali penyedianya dari awalan kunci tanpa menghubungi internet.
-              Kunci disimpan terenkripsi di perangkat (SafeStorage) dan tidak pernah ditampilkan kembali.
-            </p>
+            <div className="settings-title-row">
+              <h3 className="settings-card-title" id="settings-key-title">API key</h3>
+              <InfoTip label="API key">
+                Tempel satu kunci saja. UniMate mengenali penyedianya dari awalan kunci tanpa menghubungi internet.
+                Kunci disimpan terenkripsi di perangkat (SafeStorage) dan tidak pernah ditampilkan kembali.
+                {!credentialMutationsAvailable && ' Menyimpan kunci belum aktif di versi ini.'}
+              </InfoTip>
+            </div>
           </div>
         </div>
-        {!credentialMutationsAvailable && (
-          <p className="settings-hint">
-            Konfigurasi credential production tetap dinonaktifkan dan memerlukan persetujuan aktivasi backend terpisah.
-          </p>
-        )}
         <div className="settings-row">
           <input
             type="password"
@@ -460,7 +466,10 @@ export function CredentialSettingsSection({
                 )}
                 {provider.inactive && (
                   <p className="settings-provider-note">
-                    Slot OpenAI disiapkan, tetapi belum aktif: kunci belum dapat disimpan dan tidak dipakai untuk permintaan.
+                    Belum aktif{' '}
+                    <InfoTip label="OpenAI belum aktif">
+                      Slot OpenAI disiapkan, tetapi kunci belum dapat disimpan dan tidak dipakai untuk permintaan.
+                    </InfoTip>
                   </p>
                 )}
               </li>
@@ -472,10 +481,12 @@ export function CredentialSettingsSection({
       <section className="settings-card" aria-labelledby="settings-model-title">
         <div className="settings-card-head">
           <div>
-            <h3 className="settings-card-title" id="settings-model-title">Model dan pemakaian</h3>
-            <p className="settings-card-desc">
-              Preferensi ini tidak menyimpan prompt, dokumen, credential, atau persetujuan pengiriman data.
-            </p>
+            <div className="settings-title-row">
+              <h3 className="settings-card-title" id="settings-model-title">Model dan pemakaian</h3>
+              <InfoTip label="Model dan pemakaian">
+                Preferensi ini tidak menyimpan prompt, dokumen, credential, atau persetujuan pengiriman data.
+              </InfoTip>
+            </div>
           </div>
         </div>
         <div className="settings-fields">
@@ -543,10 +554,13 @@ export function CredentialSettingsSection({
       <section className="settings-card" aria-labelledby="settings-budget-title">
         <div className="settings-card-head">
           <div>
-            <h3 className="settings-card-title" id="settings-budget-title">Batas biaya AI</h3>
-            <p className="settings-card-desc">
-              UniMate menolak permintaan bila batas terlewati atau status batas tidak bisa dibaca. Estimasi bersifat konservatif dan bukan jaminan batas tagihan provider.
-            </p>
+            <div className="settings-title-row">
+              <h3 className="settings-card-title" id="settings-budget-title">Batas biaya AI</h3>
+              <InfoTip label="Batas biaya AI">
+                UniMate menolak permintaan bila batas terlewati atau status batas tidak bisa dibaca. Estimasi bersifat konservatif dan bukan jaminan batas tagihan provider.
+                {!budgetMutationsAvailable && ' Mengubah batas belum aktif di versi ini.'}
+              </InfoTip>
+            </div>
           </div>
           <span className={`settings-badge${budgetReady ? ' settings-badge--ok' : ''}`}>
             {budgetReady ? 'dikonfigurasi' : 'belum dikonfigurasi'}
@@ -595,11 +609,6 @@ export function CredentialSettingsSection({
             {budgetReady ? 'Ganti Batas' : 'Simpan Batas'}
           </button>
         </div>
-        {!budgetMutationsAvailable && (
-          <p className="settings-hint">
-            Perubahan budget production tetap dinonaktifkan sampai aktivasi backend disetujui.
-          </p>
-        )}
       </section>
 
       <details className="settings-advanced">
@@ -628,7 +637,8 @@ export function CredentialSettingsSection({
 
 const SETTINGS_SECTIONS = Object.freeze([
   Object.freeze({ id: 'ai', label: 'AI', hint: 'Kunci, model, biaya', Icon: Sparkles }),
-  Object.freeze({ id: 'general', label: 'Umum', hint: 'Mode libur', Icon: SlidersHorizontal }),
+  Object.freeze({ id: 'general', label: 'Umum', hint: 'Mode libur, pasang aplikasi', Icon: SlidersHorizontal }),
+  Object.freeze({ id: 'reminders', label: 'Pengingat', hint: 'Tenggat dan notifikasi', Icon: Bell }),
   Object.freeze({ id: 'integrations', label: 'Integrasi', hint: 'GitHub', Icon: GitBranch }),
   Object.freeze({ id: 'data', label: 'Data dan Cadangan', hint: 'Ekspor dan pulihkan', Icon: Database }),
   Object.freeze({ id: 'privacy', label: 'Privasi', hint: 'Kebijakan dan izin AI', Icon: ShieldCheck }),
@@ -666,7 +676,7 @@ export default function Settings() {
     <div className="page-container settings">
       <div className="page-header" style={{ marginBottom: '1.5rem' }}>
         <h1 className="page-title">Pengaturan</h1>
-        <p className="page-subtitle">Atur AI, mode libur, integrasi, cadangan data, dan privasi UniMate.</p>
+
       </div>
 
       <div className="settings-layout">
@@ -693,17 +703,21 @@ export default function Settings() {
 
           {active.id === 'ai' && <CredentialSettingsSection />}
 
+          {active.id === 'general' && <InstallAppCard />}
+
           {active.id === 'general' && (
             <section className="settings-card" aria-labelledby="settings-holiday-title">
               <div className="settings-toggle">
                 <div>
-                  <h3 className="settings-card-title" id="settings-holiday-title">
-                    <Sun size={18} aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: '0.5rem' }} />
-                    Mode Libur Semester
-                  </h3>
-                  <p className="settings-card-desc">
-                    Menonaktifkan jadwal kelas harian dan mengosongkan area Dashboard. Matikan lagi saat semester baru dimulai.
-                  </p>
+                  <div className="settings-title-row">
+                    <h3 className="settings-card-title" id="settings-holiday-title">
+                      <Sun size={18} aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: '0.5rem' }} />
+                      Mode Libur Semester
+                    </h3>
+                    <InfoTip label="Mode Libur Semester">
+                      Menonaktifkan jadwal kelas harian dan mengosongkan area Dashboard. Matikan lagi saat semester baru dimulai.
+                    </InfoTip>
+                  </div>
                 </div>
                 <input
                   type="checkbox"
@@ -717,14 +731,18 @@ export default function Settings() {
             </section>
           )}
 
+          {active.id === 'reminders' && <ReminderSettings />}
+
           {active.id === 'integrations' && (
             <section className="settings-card" aria-labelledby="settings-github-title">
               <div className="settings-card-head">
                 <div>
-                  <h3 className="settings-card-title" id="settings-github-title">GitHub</h3>
-                  <p className="settings-card-desc">
-                    Masukkan username publik GitHub untuk menarik daftar repositori ke Project Workspace. Hanya username publik yang dipakai, tanpa token.
-                  </p>
+                  <div className="settings-title-row">
+                    <h3 className="settings-card-title" id="settings-github-title">GitHub</h3>
+                    <InfoTip label="GitHub">
+                      Username publik GitHub dipakai untuk menarik daftar repositori ke Project Workspace. Tanpa token.
+                    </InfoTip>
+                  </div>
                 </div>
               </div>
               <form className="settings-row" onSubmit={handleSaveGithub}>
@@ -748,10 +766,12 @@ export default function Settings() {
             <section className="settings-card" aria-labelledby="settings-backup-title">
               <div className="settings-card-head">
                 <div>
-                  <h3 className="settings-card-title" id="settings-backup-title">Pencadangan Data</h3>
-                  <p className="settings-card-desc">
-                    Ekspor seluruh data akademik ke berkas JSON, atau pulihkan dari cadangan sebelumnya.
-                  </p>
+                  <div className="settings-title-row">
+                    <h3 className="settings-card-title" id="settings-backup-title">Pencadangan Data</h3>
+                    <InfoTip label="Pencadangan Data">
+                      Ekspor seluruh data akademik ke berkas JSON, atau pulihkan dari cadangan sebelumnya.
+                    </InfoTip>
+                  </div>
                 </div>
               </div>
               <DataBackup />
@@ -776,10 +796,10 @@ export default function Settings() {
                 <button type="button" className="btn btn-outline" onClick={() => setRevokeOpen(true)}>
                   Cabut persetujuan
                 </button>
+                <InfoTip label="Cabut persetujuan">
+                  Mencabut persetujuan mengunci UniMate sampai kamu menyetujui kebijakan ini lagi. Datamu tidak dihapus.
+                </InfoTip>
               </div>
-              <p className="settings-hint">
-                Mencabut persetujuan mengunci UniMate sampai kamu menyetujui kebijakan ini lagi. Datamu tidak dihapus.
-              </p>
             </section>
           )}
         </div>
