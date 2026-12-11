@@ -12,6 +12,9 @@ import { isDesktopAIAvailable } from '../services/aiClient';
 import './layout.css';
 import '../brand-scope.css';
 
+// Semester mulai menu Thesis Tracker tampil.
+const THESIS_MIN_SEMESTER = 5;
+
 // Helper to check missing documents (sync with Semesters.jsx logic)
 function getMissingDocuments(sem) {
   if (sem.status === 'future') return [];
@@ -186,7 +189,8 @@ export default function Layout() {
       label: 'Ruang kerja',
       items: [
         { to: '/projects', label: 'Proyek', Icon: Briefcase },
-        ...(semester >= 7 ? [{ to: '/thesis', label: 'Thesis Tracker', Icon: GraduationCap }] : []),
+        // Mulai semester 5 supaya mahasiswa bisa mencicil rencana judul skripsi lebih awal.
+        ...(semester >= THESIS_MIN_SEMESTER ? [{ to: '/thesis', label: 'Thesis Tracker', Icon: GraduationCap }] : []),
         { to: '/analytics', label: 'Data Analytics', Icon: BarChart2 },
       ],
     },
