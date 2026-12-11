@@ -112,7 +112,11 @@ function WelcomeCard({ completion, onDismiss }) {
   );
 }
 
-function FocusCard({ focus }) {
+// Keadaan kartu fokus yang belum menyebut tenggat; di sini tugas terdekat ditambahkan agar satu kartu menjawab "hari ini apa".
+const FOCUS_WITH_TASK_LINE = new Set(['berlangsung', 'berikutnya']);
+
+function FocusCard({ focus, urgentTask }) {
+  const showTask = urgentTask && FOCUS_WITH_TASK_LINE.has(focus.kind);
   // Hitung mundur kelas berlangsung/berikutnya tampil sebagai label kecil di samping keterangan, bukan kolom terpisah.
   const countdown = focus.tone === 'primary' ? focus.hint : null;
   return (
@@ -125,6 +129,13 @@ function FocusCard({ focus }) {
         <p className="dash-focus-title">{focus.title}</p>
         {focus.detail && <p className="dash-focus-detail">{focus.detail}</p>}
         {focus.tone !== 'primary' && focus.hint && <p className="dash-meta">{focus.hint}</p>}
+        {showTask && (
+          <p className="dash-focus-task">
+            <span className="dash-focus-task-label">Tugas terdekat</span>
+            <Link to="/tasks" className="dash-focus-task-link">{urgentTask.title}</Link>
+            <span className="dash-focus-task-when">{urgentTask.whenLabel}</span>
+          </p>
+        )}
       </div>
       {focus.actions.length > 0 && (
         <div className="dash-focus-actions">
@@ -428,15 +439,19 @@ export default function Dashboard() {
           )}
         </div>
         <div className="dash-actions" role="group" aria-label="Aksi cepat">
-          <Link to="/ai-scanner" className="dash-action dash-action--primary"><ScanLine size={18} className="dash-scan-icon" aria-hidden="true" /> Scan dokumen</Link>
-          <Link to="/tasks" className="dash-action"><Plus size={18} className="dash-plus-icon" aria-hidden="true" /> Tambah tugas</Link>
+          {/* Aksi paling sering (catat tugas) jadi tombol utama dan langsung membuka dialog tugas baru. */}
+          <Link to="/tasks" state={{ add: 'task' }} className="dash-action dash-action--primary"><Plus size={18} className="dash-plus-icon" aria-hidden="true" /> Tambah tugas</Link>
+          <Link to="/ai-scanner" className="dash-action"><ScanLine size={18} className="dash-scan-icon" aria-hidden="true" /> Scan dokumen</Link>
         </div>
       </header>
 
       {showWelcome && <WelcomeCard completion={profileCompletion} onDismiss={() => setIsWelcomeDismissed(true)} />}
 
       <div className="dash-grid">
-        <FocusCard focus={focus} />
+        <FocusCard
+          focus={focus}
+          urgentTask={nearestTask ? { title: nearestTask.title, whenLabel: nearestTask.isToday ? 'hari ini' : formatShortDate(nearestTask.deadline) } : null}
+        />
 
         <section className="dash-panel dash-panel--tasks" aria-labelledby="dash-tasks-title">
           <div className="dash-panel-head">
@@ -449,8 +464,8 @@ export default function Dashboard() {
           <TaskList summary={taskSummary} />
         </section>
 
-        {/* Tanpa kelas hari ini, kartu fokus sudah menjelaskannya: panel kosong tidak ditampilkan. */}
-        {rail.items.length > 0 && (
+        {/* Nol atau satu kelas sudah diceritakan kartu fokus; panel jadwal hanya muncul bila ada lebih dari satu kelas. */}
+        {rail.items.length > 1 && (
           <section className="dash-panel dash-panel--schedule" aria-labelledby="dash-schedule-title">
             <div className="dash-panel-head">
               <h2 id="dash-schedule-title" className="dash-panel-title">Jadwal hari ini</h2>

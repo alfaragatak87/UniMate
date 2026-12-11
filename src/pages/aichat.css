@@ -462,6 +462,22 @@
   .chat-session-actions { opacity: 1; }
 }
 
+/* ---------- Web/PWA: AI hanya di desktop ---------- */
+.chat-desktop-only {
+  max-width: 520px;
+  margin: 3rem auto;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+.chat-desktop-only .chat-avatar { margin: 0 auto 1rem; }
+.chat-desktop-only h1 { font-size: 1.25rem; margin: 0 0 0.5rem; color: var(--text-main); }
+.chat-desktop-only p { color: var(--text-muted); line-height: 1.55; margin: 0 0 0.6rem; }
+.chat-desktop-only-actions a { text-decoration: none; }
+.chat-desktop-only-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; margin-top: 1.25rem; }
+
 /* ---------- Layar kecil ---------- */
 @media (max-width: 768px) {
   /* Ruang untuk header aplikasi di atas dan navigasi bawah. */

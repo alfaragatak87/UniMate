@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { Plus, Check, FileText, Trash2, Calendar, Clock, Paperclip, Eye, Download, Edit3, List, CheckSquare, Copy, ExternalLink, CalendarPlus } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -40,6 +40,14 @@ const TABS = [
 ];
 
 const TYPE_NOUN = { task: 'tugas', event: 'agenda', file: 'arsip' };
+
+// Penjelasan satu kalimat per tab, supaya pengguna baru tahu beda Tugas, Agenda, dan Arsip.
+const TAB_HINT = {
+  all: 'Semua tugas, agenda, dan arsip dalam satu daftar, diurutkan dari tenggat terdekat.',
+  task: 'Pekerjaan yang punya tenggat. Centang kotaknya bila selesai, atau ubah statusnya (Belum, Dikerjakan, Selesai).',
+  event: 'Ujian, presentasi, atau acara pada tanggal tertentu. Tampil di kalender bulan ini.',
+  file: 'Simpan materi, tautan, atau berkas kuliah (PDF, Word, gambar) supaya mudah dicari lagi.',
+};
 const TYPE_ICON = { task: CheckSquare, event: Calendar, file: FileText };
 const EMPTY_COPY = {
   all: { title: 'Belum ada item', text: 'Tambah tugas, agenda, atau arsip pertamamu.' },
@@ -111,7 +119,7 @@ function ItemRow({ item, now, showStatus = false, draggable = false, onDragStart
   const dueState = isDone ? 'none' : due.state;
   const title = item.title || 'Tanpa judul';
   const TypeIcon = TYPE_ICON[item.type] || List;
-  const dateText = item.type === 'file' ? '' : formatSafeDate(item.deadline);
+  const dateText = item.type === 'file' ? '' : formatSafeDate(item.deadline, true); // Bulan disingkat agar baris tetap satu baris di HP.
   const dueText = [isDone ? '' : due.label, dateText].filter(Boolean).join(' · ') || (item.type === 'event' ? 'Tanpa tanggal' : '');
   const tags = [
     item.exam_type,
@@ -209,6 +217,7 @@ function ItemRow({ item, now, showStatus = false, draggable = false, onDragStart
 
 export default function Tasks() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { tasks, setTasks, semesters } = useAppContext();
 
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'task', 'event', 'file'
@@ -263,6 +272,17 @@ export default function Tasks() {
     await releaseItemVersions(item, courseVaultBinaryStore);
     handleDelete(item.id);
   };
+
+  // Tombol "Tambah tugas" di Dashboard membuka halaman ini dengan dialog tugas baru langsung terbuka.
+  useEffect(() => {
+    if (location.state?.add !== 'task') return;
+    setActiveTab('task');
+    setAttachFile(null);
+    setFormData({ title: '', deadline: '', type: 'task', course: '' });
+    setIsModalOpen(true);
+    // Hapus penanda dari riwayat supaya muat ulang atau tombol Kembali tidak membuka dialog lagi.
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
 
   const handleOpenModal = (item = null) => {
     setAttachFile(null);
@@ -505,19 +525,21 @@ export default function Tasks() {
     }
   };
 
+  const addLabel = activeTab === 'all' ? 'Tambah' : `Tambah ${TYPE_NOUN[activeTab]}`;
+
   return (
     <div className="tasks">
       <header className="tasks-header">
         <div>
           <h1 className="tasks-title">Tasks & Files</h1>
-          <p className="tasks-meta">Tugas, agenda, dan arsip kuliah.</p>
+          <p className="tasks-meta">Catat tugas, agenda ujian, dan simpan materi kuliah di satu tempat.</p>
         </div>
         <div className="tasks-header-actions">
           <button type="button" className="tasks-btn tasks-btn--ghost" onClick={handleExportCalendar}>
             <CalendarPlus size={18} aria-hidden="true" /> Ekspor ke kalender (.ics)
           </button>
           <button type="button" className="tasks-btn tasks-add--header" onClick={() => handleOpenModal()}>
-            <Plus size={18} aria-hidden="true" /> Tambah Item
+            <Plus size={18} aria-hidden="true" /> {addLabel}
           </button>
         </div>
       </header>
@@ -560,6 +582,8 @@ export default function Tasks() {
           );
         })}
       </div>
+
+      <p className="tasks-tab-hint">{TAB_HINT[activeTab]}</p>
 
       <div id="tasks-panel" role="tabpanel" aria-labelledby={`tasks-tab-${activeTab}`} key={activeTab}>
         {activeTab === 'task' ? (
@@ -662,7 +686,7 @@ export default function Tasks() {
 
       <div className="tasks-add-bar">
         <button type="button" className="tasks-btn" onClick={() => handleOpenModal()}>
-          <Plus size={20} aria-hidden="true" /> Tambah Item
+          <Plus size={20} aria-hidden="true" /> {addLabel}
         </button>
       </div>
 

@@ -3,9 +3,22 @@ import { useAppContext } from '../context/AppContext';
 import { Briefcase, FolderKanban, Plus, GitBranch, HardDrive, Terminal, X, Save, Edit3, Trash2, ExternalLink, Download, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../components/ConfirmDialog';
+import './projects.css';
 
 // Tautan proyek diisi pengguna: hanya http/https yang dijadikan link (javascript:, data:, dll. ditolak).
 const isWebUrl = value => typeof value === 'string' && /^https?:\/\/[^\s]+$/iu.test(value.trim());
+
+// Nilai status tersimpan tetap bahasa Inggris (data lama tetap terbaca); yang tampil label bahasa Indonesia.
+const STATUS_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'Planning', label: 'Rencana', tone: 'plan' }),
+  Object.freeze({ value: 'In Progress', label: 'Dikerjakan', tone: 'progress' }),
+  Object.freeze({ value: 'On Hold', label: 'Ditunda', tone: 'hold' }),
+  Object.freeze({ value: 'Completed', label: 'Selesai', tone: 'done' }),
+]);
+
+function statusInfo(value) {
+  return STATUS_OPTIONS.find(option => option.value === value) ?? { value, label: value || 'Tanpa status', tone: 'none' };
+}
 
 export default function Projects() {
   const { projects, setProjects, githubUser } = useAppContext();
@@ -111,16 +124,6 @@ export default function Projects() {
     setConfirmDeleteId(null);
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'Planning': return { bg: 'rgba(79, 70, 229, 0.15)', text: '#818cf8', border: 'rgba(79, 70, 229, 0.3)' };
-      case 'In Progress': return { bg: 'rgba(245, 158, 11, 0.15)', text: '#fbbf24', border: 'rgba(245, 158, 11, 0.3)' };
-      case 'On Hold': return { bg: 'rgba(239, 68, 68, 0.15)', text: '#f87171', border: 'rgba(239, 68, 68, 0.3)' };
-      case 'Completed': return { bg: 'rgba(16, 185, 129, 0.15)', text: '#34d399', border: 'rgba(16, 185, 129, 0.3)' };
-      default: return { bg: 'rgba(100, 116, 139, 0.15)', text: '#94a3b8', border: 'rgba(100, 116, 139, 0.3)' };
-    }
-  };
-
   return (
     <div>
       <div className="page-header flex-between" style={{ 
@@ -139,8 +142,8 @@ export default function Projects() {
             <FolderKanban size={24} />
           </div>
           <div>
-            <h1 className="page-title" style={{ marginBottom: '0.25rem', lineHeight: 1 }}>Projects Workspace</h1>
-            <p className="page-subtitle" style={{ margin: 0 }}>Proyek coding, freelance, dan tugas akhir.</p>
+            <h1 className="page-title" style={{ marginBottom: '0.25rem', lineHeight: 1 }}>Proyek</h1>
+            <p className="page-subtitle" style={{ margin: 0 }}>Catat proyek coding, freelance, dan tugas akhir: status, teknologi, repo GitHub, dan folder di laptop.</p>
           </div>
         </div>
         <div className="mobile-wrap" style={{ display: 'flex', gap: '1rem' }}>
@@ -153,36 +156,31 @@ export default function Projects() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(350px, 100%), 1fr))', gap: '1.5rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: '1rem' }}>
         {projects.length === 0 ? (
           <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '4rem 2rem', color: 'var(--text-muted)' }}>
             <Briefcase size={64} style={{ margin: '0 auto 1rem', opacity: 0.2 }} />
             <h3 style={{ color: 'var(--text-main)', marginBottom: '0.5rem' }}>Belum ada Proyek</h3>
-            <p>Klik tombol "Proyek Baru" untuk mulai mencatat proyek Anda.</p>
+            <p>Klik "Proyek Baru" untuk mencatat proyek, atau "Tarik dari GitHub" untuk mengambil daftar repo kamu.</p>
           </div>
         ) : (
           projects.map(project => (
-            <div key={project.id} className="card" style={{ position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', transition: 'transform 0.2s, box-shadow 0.2s' }}
+            <div key={project.id} className="card project-card" style={{ position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', transition: 'transform 0.2s, box-shadow 0.2s' }}
               onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 10px 15px -3px rgba(0,0,0,0.1)'; }}
               onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-                <div>
-                  <h3 style={{ margin: '0 0 0.25rem 0', color: 'var(--text-main)', fontSize: '1.25rem' }}>{project.title}</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                <div style={{ minWidth: 0 }}>
+                  <h3 style={{ margin: '0 0 0.15rem 0', color: 'var(--text-main)', fontSize: '1.05rem' }}>{project.title}</h3>
                   <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 500 }}>{project.category}</span>
                 </div>
-                <span style={{
-                  backgroundColor: getStatusColor(project.status).bg,
-                  color: getStatusColor(project.status).text,
-                  border: `1px solid ${getStatusColor(project.status).border}`,
-                  padding: '4px 10px', borderRadius: '99px', fontSize: '0.75rem', fontWeight: 600
-                }}>
-                  {project.status}
+                <span className={`project-status project-status--${statusInfo(project.status).tone}`}>
+                  {statusInfo(project.status).label}
                 </span>
               </div>
 
               {project.techStack && (
-                <div style={{ marginBottom: '1.5rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div style={{ marginBottom: '0.75rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                   {project.techStack.split(',').map((tech, idx) => (
                     <span key={idx} style={{
                       fontSize: '0.75rem', backgroundColor: 'var(--bg-color)', border: '1px solid var(--border-color)',
@@ -196,7 +194,7 @@ export default function Projects() {
 
               <div style={{ flex: 1 }}></div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1.5rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.75rem' }}>
                 {isWebUrl(project.githubLink) && (
                   <a href={project.githubLink} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-main)', textDecoration: 'none', fontSize: '0.9rem' }}>
                     <GitBranch size={16} /> GitHub Repo <ExternalLink size={12} style={{ opacity: 0.5 }} />
@@ -212,7 +210,7 @@ export default function Projects() {
                 )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-color)' }}>
                 <button className="btn-outline project-action" onClick={() => handleOpenModal(project)} style={{ color: 'var(--text-main)', padding: '0.4rem 0.75rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem', border: '1px solid var(--border-color)', borderRadius: '6px', background: 'transparent', cursor: 'pointer' }} title="Edit Proyek">
                   <Edit3 size={14} /> Edit
                 </button>
@@ -269,10 +267,9 @@ export default function Projects() {
                     value={formData.status}
                     onChange={e => setFormData({ ...formData, status: e.target.value })}
                   >
-                    <option value="Planning">Planning</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="On Hold">On Hold</option>
-                    <option value="Completed">Completed</option>
+                    {STATUS_OPTIONS.map(option => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
                   </select>
                 </div>
               </div>

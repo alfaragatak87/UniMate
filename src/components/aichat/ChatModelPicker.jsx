@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { Check } from 'lucide-react';
 import {
   AI_CAPABILITIES,
-  AI_COMPLEXITY_LEVELS,
   AI_PROVIDER_LABELS,
   AI_SELECTION_MODES,
 } from '../../../shared/ai/contracts.mjs';
@@ -11,18 +10,17 @@ import { listCompatibleAIModels } from '../../../shared/ai/modelRecommendation.m
 import { recommendAutomaticChatModel } from './chatModelState';
 import AIUsagePanel from '../AIUsagePanel';
 
-const COMPLEXITY_OPTIONS = Object.freeze([
-  Object.freeze({ value: AI_COMPLEXITY_LEVELS.LIGHT, label: 'Ringan' }),
-  Object.freeze({ value: AI_COMPLEXITY_LEVELS.MEDIUM, label: 'Sedang' }),
-  Object.freeze({ value: AI_COMPLEXITY_LEVELS.HEAVY, label: 'Berat' }),
-]);
-
 /*
  * Pemilih model khusus chat: daftar langsung terlihat, satu pilihan aktif bertanda centang.
  * "Otomatis" memakai rekomendasi UniMate; memilih model berarti mode manual.
+ * Hanya model yang bisa dipakai yang ditampilkan; model "belum aktif" diatur di Pengaturan > AI.
+ * Pilihan "Kebutuhan" tidak ditampilkan karena di mode manual modelnya sudah pasti.
  */
 export default function ChatModelPicker({ selection, onChange, preferenceStatus, onRefreshUsage, message }) {
-  const models = useMemo(() => listCompatibleAIModels(AI_CAPABILITIES.CHAT, { message }), [message]);
+  const models = useMemo(
+    () => listCompatibleAIModels(AI_CAPABILITIES.CHAT, { message }).filter(model => model.selectable),
+    [message],
+  );
   const automatic = useMemo(() => recommendAutomaticChatModel(message), [message]);
   const isAutomatic = selection.mode === AI_SELECTION_MODES.AUTOMATIC;
   const automaticLabel = getAIModel(automatic?.modelId)?.label;
@@ -57,7 +55,6 @@ export default function ChatModelPicker({ selection, onChange, preferenceStatus,
               type="button"
               role="radio"
               aria-checked={selected}
-              disabled={!model.selectable}
               className={`chat-picker-item${selected ? ' is-selected' : ''}`}
               onClick={() => chooseModel(model.modelId)}
             >
@@ -65,7 +62,7 @@ export default function ChatModelPicker({ selection, onChange, preferenceStatus,
                 <strong>{model.label}</strong>
                 <small>
                   {AI_PROVIDER_LABELS[model.provider] ?? 'Penyedia lain'}
-                  {model.selectable ? (model.freeTier ? ' · kuota gratis' : '') : ' · belum aktif'}
+                  {model.freeTier ? ' · kuota gratis' : ''}
                 </small>
               </span>
               {selected && <Check size={16} aria-hidden="true" />}
@@ -74,25 +71,6 @@ export default function ChatModelPicker({ selection, onChange, preferenceStatus,
         })}
       </div>
 
-      {!isAutomatic && (
-        <div className="chat-picker-section">
-          <span className="chat-picker-label" id="chat-picker-need">Kebutuhan</span>
-          <div className="chat-picker-chips" role="radiogroup" aria-labelledby="chat-picker-need">
-            {COMPLEXITY_OPTIONS.map(option => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={selection.complexity === option.value}
-                className={`chat-picker-chip${selection.complexity === option.value ? ' is-selected' : ''}`}
-                onClick={() => onChange({ ...selection, complexity: option.value })}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="chat-picker-foot">
         <AIUsagePanel status={preferenceStatus} compact onRefresh={onRefreshUsage} />

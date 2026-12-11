@@ -410,6 +410,22 @@ body.dark .glass-header {
   background-color: var(--bg-color);
 }
 
+/* Tombol tanpa latar (dipakai tab Thesis). Sebelumnya tidak didefinisikan sehingga jatuh ke abu bawaan browser. */
+.btn-ghost {
+  background-color: transparent;
+  color: var(--text-muted);
+}
+
+.btn-ghost:hover {
+  background-color: var(--bg-color);
+  color: var(--text-main);
+}
+
+/* Kartu mata kuliah memakai latar pastel terang inline; di mode gelap diganti latar redup agar teks putih terbaca. */
+body.dark .timetable-course-card {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
 .flex-between {
   display: flex;
   justify-content: space-between;

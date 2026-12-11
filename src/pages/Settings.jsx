@@ -654,10 +654,12 @@ function formatConsentDate(isoString) {
 export default function Settings() {
   const { githubUser, setGithubUser, isHoliday, setIsHoliday } = useAppContext();
   const [githubInputValue, setGithubInputValue] = useState(githubUser);
-  const [activeSection, setActiveSection] = useState('ai');
+  // Kunci dan model AI hanya berguna di aplikasi desktop; di Web/PWA seksi itu disembunyikan.
+  const sections = isDesktopAIAvailable() ? SETTINGS_SECTIONS : SETTINGS_SECTIONS.filter(section => section.id !== 'ai');
+  const [activeSection, setActiveSection] = useState(sections[0].id);
   const [revokeOpen, setRevokeOpen] = useState(false);
   const privacyConsent = readPrivacyConsent();
-  const active = SETTINGS_SECTIONS.find(section => section.id === activeSection) ?? SETTINGS_SECTIONS[0];
+  const active = sections.find(section => section.id === activeSection) ?? sections[0];
 
   const handleSaveGithub = (event) => {
     event.preventDefault();
@@ -681,7 +683,7 @@ export default function Settings() {
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Kategori pengaturan">
-          {SETTINGS_SECTIONS.map(({ id, label, hint, Icon }) => (
+          {sections.map(({ id, label, hint, Icon }) => (
             <button
               key={id}
               type="button"

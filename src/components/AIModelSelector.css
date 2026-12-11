@@ -8,39 +8,6 @@
   color: var(--text-main);
 }
 
-.ai-model-selector__heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.ai-model-selector__heading > div {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.ai-model-selector__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--primary-color);
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.ai-model-selector__free-badge {
-  flex-shrink: 0;
-  padding: 0.25rem 0.55rem;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.12);
-  color: #047857;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
 .ai-model-selector__fieldset {
   min-width: 0;
   margin: 0;
@@ -56,14 +23,12 @@
   font-weight: 600;
 }
 
-.ai-model-selector__segmented,
 .ai-model-selector__complexity {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
 }
 
-.ai-model-selector__segmented button,
 .ai-model-selector__complexity label {
   min-width: 0;
   border: 1px solid var(--border-color);
@@ -72,15 +37,6 @@
   color: var(--text-main);
 }
 
-.ai-model-selector__segmented button {
-  padding: 0.55rem 0.65rem;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.ai-model-selector__segmented button.is-active,
 .ai-model-selector__complexity label.is-active {
   border-color: var(--primary-color);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 18%, transparent);
@@ -120,6 +76,41 @@
 
 .ai-model-selector__field {
   display: grid;
+}
+
+.ai-model-selector__field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Detail kuota dan privasi: tertutup bawaan supaya selector tetap ringkas. */
+.ai-model-selector__more {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.ai-model-selector__more > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.ai-model-selector__more[open] > summary {
+  margin-bottom: 0.6rem;
+}
+
+/* Web/PWA: hanya catatan satu baris. */
+.ai-model-selector--note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
 }
 
 .ai-model-selector__field select {
@@ -179,25 +170,12 @@
   border-radius: 0;
 }
 
-.ai-model-selector--compact .ai-model-selector__heading strong {
-  font-size: 0.82rem;
-}
-
 .ai-model-selector--compact .ai-model-selector__privacy,
 .ai-model-selector--compact .ai-model-selector__quota {
   font-size: 0.68rem;
 }
 
 @media (max-width: 560px) {
-  .ai-model-selector__heading {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .ai-model-selector__free-badge {
-    align-self: flex-start;
-  }
-
   .ai-model-selector__complexity {
     grid-template-columns: 1fr;
   }

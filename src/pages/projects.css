@@ -1,0 +1,26 @@
+/* Halaman Proyek: label status. Warna teks diatur per tema supaya kontras cukup di terang dan gelap. */
+.project-status {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.project-status--plan { background: rgba(79, 70, 229, 0.1); border-color: rgba(79, 70, 229, 0.3); color: #4338ca; }
+.project-status--progress { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.35); color: #92400e; }
+.project-status--hold { background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.3); color: #b91c1c; }
+.project-status--done { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.3); color: #047857; }
+.project-status--none { background: rgba(100, 116, 139, 0.12); border-color: rgba(100, 116, 139, 0.3); color: #475569; }
+
+body.dark .project-status--plan { color: #a5b4fc; }
+body.dark .project-status--progress { color: #fcd34d; }
+body.dark .project-status--hold { color: #fca5a5; }
+body.dark .project-status--done { color: #6ee7b7; }
+body.dark .project-status--none { color: #cbd5e1; }
+
+.project-card {
+  padding: 1.1rem 1.25rem;
+}

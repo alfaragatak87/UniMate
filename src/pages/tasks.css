@@ -124,7 +124,8 @@
 /* Tombol tambah: di kepala halaman (desktop), menempel di bawah dekat jempol (HP). */
 .tasks-add-bar {
   position: fixed;
-  left: 1rem;
+  /* Tombol ringkas di kanan bawah, tidak menutupi lebar daftar. */
+  left: auto;
   /* Sisakan ruang untuk tombol chat melayang (56px + right 1rem) di sisi kanan. */
   right: calc(1rem + 56px + 0.75rem);
   bottom: calc(94px + env(safe-area-inset-bottom));
@@ -132,13 +133,21 @@
 }
 
 .tasks-add-bar .tasks-btn {
-  width: 100%;
   min-height: 3rem;
+  padding-inline: 1.25rem;
+  border-radius: 999px;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
 }
 
 .tasks-add--header {
   display: none;
+}
+
+.tasks-tab-hint {
+  margin: -0.25rem 0 0.85rem;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-muted);
 }
 
 /* ------------------------------------------------------------ ringkasan */
@@ -494,6 +503,16 @@
 .tasks-due--overdue { color: var(--danger-fg); }
 .tasks-due--today { color: var(--warning-fg); }
 .tasks-due--upcoming { color: var(--tasks-accent); }
+
+/* Edit/Hapus sejajar judul supaya baris di HP tidak dua kali lebih tinggi. Baris papan (ada pilihan status) tetap memakai baris sendiri. */
+.tasks-row:not(:has(.tasks-status)) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.tasks-row:not(:has(.tasks-status)) .tasks-row-actions {
+  grid-column: 3;
+  flex-wrap: nowrap;
+}
 
 .tasks-row-actions {
   display: flex;
@@ -1103,4 +1122,23 @@ button.tasks-cal-event:hover {
   .tasks-stat .tasks-eyebrow {
     font-size: 0.625rem;
   }
+}
+
+/* Input berkas: tombol bawaan browser diberi gaya tombol aplikasi supaya jelas bisa diketuk. */
+.tasks-form input[type='file'] {
+  padding: 0.4rem;
+  cursor: pointer;
+}
+
+.tasks-form input[type='file']::file-selector-button {
+  min-height: 2.5rem;
+  margin-right: 0.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-color);
+  color: var(--text-main);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }

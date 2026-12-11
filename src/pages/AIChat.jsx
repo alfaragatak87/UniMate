@@ -15,6 +15,8 @@ import { useChatAttachments } from '../hooks/useChatAttachments';
 import ChatComposer from '../components/aichat/ChatComposer';
 import ChatMessage from '../components/aichat/ChatMessage';
 import ChatSidebar from '../components/aichat/ChatSidebar';
+import ChatDesktopOnly from '../components/aichat/ChatDesktopOnly';
+import { isDesktopAIAvailable } from '../services/aiClient';
 import './aichat.css';
 
 const SUGGESTIONS = Object.freeze([
@@ -24,7 +26,12 @@ const SUGGESTIONS = Object.freeze([
   'Tulis email sopan untuk dosen pembimbing',
 ]);
 
+// Di Web/PWA tidak ada jembatan AI, jadi tampilkan penjelasan, bukan obrolan yang tidak bisa mengirim.
 export default function AIChat() {
+  return isDesktopAIAvailable() ? <AIChatView /> : <ChatDesktopOnly />;
+}
+
+function AIChatView() {
   const {
     sessions,
     activeSessionId,

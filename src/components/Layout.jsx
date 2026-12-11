@@ -8,6 +8,7 @@ import ProfileBadge from './ProfileBadge';
 import AIChatWidget from './AIChatWidget';
 import Modal from './Modal';
 import { useDeadlineReminders } from '../hooks/useDeadlineReminders';
+import { isDesktopAIAvailable } from '../services/aiClient';
 import './layout.css';
 import '../brand-scope.css';
 
@@ -162,6 +163,7 @@ export default function Layout() {
    * Menu dikelompokkan menurut pekerjaan mahasiswa. "primary" = tab utama di bilah bawah HP; sisanya masuk
    * lembar "Lainnya" supaya semua tab berlabel dan muat di 320px.
    */
+  const hasDesktopAI = isDesktopAIAvailable();
   const navGroups = [
     {
       id: 'kuliah',
@@ -183,7 +185,7 @@ export default function Layout() {
       id: 'ruang',
       label: 'Ruang kerja',
       items: [
-        { to: '/projects', label: 'Workspace', Icon: Briefcase },
+        { to: '/projects', label: 'Proyek', Icon: Briefcase },
         ...(semester >= 7 ? [{ to: '/thesis', label: 'Thesis Tracker', Icon: GraduationCap }] : []),
         { to: '/analytics', label: 'Data Analytics', Icon: BarChart2 },
       ],
@@ -193,7 +195,8 @@ export default function Layout() {
       label: 'Asisten',
       items: [
         { to: '/ai-scanner', label: 'AI Scanner', Icon: Scan },
-        { to: '/ai-chat', label: 'AI Chat', Icon: MessageSquare },
+        // AI Chat butuh jembatan Electron; di Web/PWA disembunyikan supaya tidak tampil seolah bisa dipakai.
+        ...(hasDesktopAI ? [{ to: '/ai-chat', label: 'AI Chat', Icon: MessageSquare }] : []),
       ],
     },
   ];
@@ -418,7 +421,7 @@ export default function Layout() {
               </div>
             </header>
             <Outlet />
-            {!isChatOrScanner && <AIChatWidget />}
+            {!isChatOrScanner && hasDesktopAI && <AIChatWidget />}
           </main>
 
           {/* Lembar "Lainnya" (HP): menu di luar empat tab utama. */}
