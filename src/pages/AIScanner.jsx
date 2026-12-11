@@ -9,7 +9,7 @@ import {
   isAIDocumentNameMimeMatch,
   validateAIDocumentPayload,
 } from '../../shared/ai/documentValidation.mjs';
-import { FrontendAIError, formatAIProviderStatus, frontendAIClient } from '../services/aiClient';
+import { FrontendAIError, formatAIProviderStatus, frontendAIClient, isDesktopAIAvailable } from '../services/aiClient';
 import { createAIScannerReview } from '../services/aiScannerReview';
 import { applyCourseMergePlan, createCourseMergePlan } from '../services/aiScannerMerge';
 import {
@@ -1489,7 +1489,8 @@ export default function AIScanner() {
           </p>
         </div>
 
-        {/* Switcher Mode: Offline Lokal vs Gemini Online */}
+        {/* Switcher Mode: Offline Lokal vs Gemini Online. Di Web/PWA hanya Offline yang jalan, jadi switcher disembunyikan. */}
+        {isDesktopAIAvailable() && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'var(--bg-color)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
           <button
             type="button"
@@ -1524,6 +1525,7 @@ export default function AIScanner() {
               gap: '0.35rem',
             }}>Gemini Online</button>
         </div>
+        )}
       </div>
 
       {/* Kompatibilitas Pengujian Unit Statis & Fallback Preview Offline */}
